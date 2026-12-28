@@ -2,11 +2,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   const preset = Array.from(document.querySelectorAll('[data-min]'));
+  const rates = Array.from(document.querySelectorAll('[data-rate]'));
   const modes = {
-    warm: {min:30, max:50, target:35, minutes:2, times:[1,2,3,4,5]},
-    monitor: {min:25, max:42, target:38, minutes:5, times:[1,5,10,15]}
+    warm: {min:30, max:50, target:35, minutes:2, maxMinutes:30, rate:10, times:[1,2,3,4,5]},
+    monitor: {min:25, max:42, target:38, minutes:5, maxMinutes:60, times:[1,5,10,15]}
   };
-  let mode='warm', phase='ready', previousRatio=-1;
+  let reduced=false, mode='warm', phase='ready', previousRatio=-1;
   let tenths=null, thermal=null, previousResult=0, note='', reason='', summary='';
   let deadline=0, paused=0, timeout, firstTemp, peakTemp;
   const config=()=>modes[mode];
@@ -21,7 +22,8 @@
     for (const [key,m] of Object.entries(modes)) {
       const pair=saved[key]||{};
       if (valid(pair.target,m.min,m.max)) m.target=pair.target;
-      if (valid(pair.minutes,1,key==='warm'?5:60)) m.minutes=pair.minutes;
+      if (valid(pair.minutes,1,m.maxMinutes)) m.minutes=pair.minutes;
+      if (key==='warm' && rates.some(b=>Number(b.dataset.rate)===pair.rate)) m.rate=pair.rate;
     }
   } catch (_) {}
 
@@ -155,7 +157,6 @@
       b.textContent=time+' 分';
       b.setAttribute('aria-pressed',String(time===m.minutes));
     });
-    $('custom').hidden=heat;
     $('custom').setAttribute('aria-pressed',String(!m.times.includes(m.minutes)));
     $('start').hidden=heat && active;
     $('stop').hidden=!active;
@@ -169,10 +170,12 @@
     if (active) $('trend').textContent=heat?summary:monitorSummary();
     $('report').hidden=!note;
     $('report').textContent=note;
-    $('instruction').hidden=!heat;
-    $('instruction').textContent=active?'CPU 正在绘图，请勿遮盖或贴肤取暖':'单线程绘图 · 电池升温 2°C 即停';
+    $('pace').hidden=!heat || active;
+    rates.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===modes.warm.rate)));
+    $('instruction').hidden=!heat || !active;
+    $('instruction').textContent=reduced?'已自动降低绘图负载':'CPU 正在绘图，请勿遮盖或贴肤取暖';
     $('note').textContent=(!active && blocked) || (heat
-      ? '上限仅用于停止，手机发烫请立即停用' : '电池温度不同于机身表面温度 · 仅前台提醒');
+      ? '电池升温 2°C 即停 · 手机发烫请立即停用' : '电池温度不同于机身表面温度 · 仅前台提醒');
     $('note').classList.toggle('blocked',!active && !!blocked);
     tick();
   }
@@ -194,7 +197,7 @@
     if (unavailable()) return;
     note='';
     if (warming()) {
-      window.Palm.begin(config().target,config().minutes);
+      window.Palm.begin(config().target,config().minutes,config().rate);
       return;
     }
     if (phase==='ready') firstTemp=peakTemp=tenths;
@@ -213,8 +216,15 @@
   $('minus').onclick=()=>{if(config().target>config().min){config().target--;save();}};
   $('plus').onclick=()=>{if(config().target<config().max){config().target++;save();}};
   preset.forEach(b=>b.onclick=()=>{config().minutes=Number(b.dataset.min);save();});
+  rates.forEach(b=>b.onclick=()=>{
+    if (!warming() || live()) return;
+    modes.warm.rate=Number(b.dataset.rate);
+    save();
+  });
   $('custom').onclick=()=>{
-    if (warming()) return;
+    if (live()) return;
+    $('amount').max=config().maxMinutes;
+    $('minuteLimit').textContent=config().maxMinutes;
     $('amount').value=config().minutes;
     $('picker').showModal();
     $('amount').focus();
@@ -222,9 +232,9 @@
   };
   $('cancel').onclick=()=>$('picker').close();
   $('confirm').onclick=()=>{
-    if (warming() || !$('amount').reportValidity()) return;
+    if (live() || !$('amount').reportValidity()) return;
     const v=$('amount').valueAsNumber;
-    if (!valid(v,1,60)) return;
+    if (!valid(v,1,config().maxMinutes)) return;
     config().minutes=v;
     $('picker').close();
     save();
@@ -243,6 +253,7 @@
     $('cpu').textContent=Number.isFinite(cpu)?cpu.toFixed(1)+' %':'—';
     $('system').textContent='系统热状态 · '+(['正常','轻度限制','中度限制','严重限制','临界','紧急','关机'][thermal]||'暂不可用');
     reason=display.blocked;
+    reduced=!!display.reduced;
     if (display.active) {
       mode='warm';
       phase='running';

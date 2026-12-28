@@ -6,6 +6,7 @@ import java.util.Locale;
 final class DisplaySession {
     static final int MAX_LIMIT_C = 50;
     private static final int MAX_RISE_TENTHS = 20;
+    private static final int MAX_MINUTES = 30;
     private static final long MINUTE_MS = 60_000L;
 
     private boolean active;
@@ -41,7 +42,7 @@ final class DisplaySession {
             return stopped != null ? stopped : "正在运行，请先结束本次体验";
         }
         if (nowMs < 0) return "系统计时异常";
-        if (minutes < 1 || minutes > 5) return "请选择 1 至 5 分钟";
+        if (minutes < 1 || minutes > MAX_MINUTES) return "请选择 1 至 " + MAX_MINUTES + " 分钟";
         String reason = blocked(limitC, tenths, thermal, unplugged, healthy, percent);
         if (reason != null) return reason;
         started = lastCheck = nowMs;

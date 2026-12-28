@@ -57,11 +57,11 @@ public final class DisplaySessionTest {
         check(!s.running() && s.remainingMs(0) == 0 && s.summary().isEmpty());
         check(s.end("结束") == null && s.update(0, null, null, false, false, -1) == null);
         check(s.begin(-1, 37, 1, 300, 0, true, true, 50) != null);
-        for (int minutes : new int[]{0, 6, Integer.MAX_VALUE}) {
+        for (int minutes : new int[]{0, 31, Integer.MAX_VALUE}) {
             check(s.begin(0, 37, minutes, 300, 0, true, true, 50) != null);
         }
         check(!s.running());
-        for (int minutes = 1; minutes <= 5; minutes++) {
+        for (int minutes = 1; minutes <= 30; minutes++) {
             long start = 25_000_000_000L;
             long deadline = start + minutes * 60_000L;
             check(s.begin(start, 30, minutes, 299, 0, true, true, 20) == null);
@@ -77,6 +77,38 @@ public final class DisplaySessionTest {
         check(s.update(2, 300, 0, true, true, 20) != null && !s.running());
         check(s.begin(0, 37, 1, 300, 0, true, true, 20) == null);
         check(s.update(Long.MAX_VALUE, 300, 0, true, true, 20) != null && !s.running());
+    }
+
+    private static void drawing() {
+        check(DrawingPace.requested(0) == null && DrawingPace.requested(21) == null);
+        for (int rate : new int[]{5, 10, 20}) {
+            DrawingPace pace = DrawingPace.requested(rate);
+            check(pace.intervalMs == 1000 / rate && pace.budgetMs == 20);
+            check(pace.sleepMs(5) == pace.intervalMs - 5);
+            check(pace.sleepMs(1000) == pace.intervalMs - pace.budgetMs);
+            check(pace.adjust(300, 309) == pace);
+            DrawingPace reduced = pace.adjust(300, 310);
+            check(reduced.budgetMs == 10 && reduced.intervalMs >= 100);
+            check(reduced.adjust(300, 300) == reduced);
+            check(reduced.adjust(300, 311) == reduced);
+        }
+        check(DrawingPace.HIGH.adjust(350, 350) == DrawingPace.STANDARD);
+        DrawingPace capped = DrawingPace.HIGH.adjust(349, 350);
+        check(capped == DrawingPace.STANDARD && capped.adjust(349, 349) == capped);
+        check(capped.adjust(349, 359) == DrawingPace.REDUCED);
+    }
+
+    private static void longSession() {
+        DisplaySession s = new DisplaySession();
+        check(s.begin(0, 50, 30, 310, 0, false, true, 80) != null);
+        check(s.begin(0, 50, 30, 310, 0, true, true, 80) == null);
+        check(s.update(600_000, 320, 0, true, true, 80) == null);
+        check(s.remainingMs(600_000) == 1_200_000);
+        check(s.update(600_001, 320, 0, false, true, 80) != null && !s.running());
+        check(s.begin(0, 50, 30, 310, 0, true, true, 80) == null);
+        check(s.update(900_000, 330, 0, true, true, 80) != null && !s.running());
+        check(s.begin(0, 50, 30, 310, 0, true, true, 80) == null);
+        check(s.update(600_000, 310, 1, true, true, 80) != null && !s.running());
     }
 
     private static void readings() {
@@ -104,6 +136,8 @@ public final class DisplaySessionTest {
         sensors();
         limits();
         timing();
+        longSession();
+        drawing();
         readings();
         System.out.println("DisplaySession PASS: " + assertions + " checks");
     }

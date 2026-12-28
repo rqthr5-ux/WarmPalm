@@ -59,7 +59,7 @@
       <div id="minutes">
         <button data-min="1">1 分</button><button data-min="2">2 分</button>
         <button data-min="3">3 分</button><button data-min="4">4 分</button>
-        <button data-min="5">5 分</button><button id="custom" hidden>自定</button>
+        <button data-min="5">5 分</button><button id="custom">自定</button>
       </div>
       <div id="track" hidden><progress id="progress" max="1" value="0"></progress></div>
     </section>
@@ -74,7 +74,13 @@
       </div>
     </section>
     <footer>
-      <p id="instruction">单线程绘图 · 电池升温 2°C 即停</p>
+      <div id="pace" role="group" aria-label="CPU 绘图负载">
+        <span>CPU 绘图</span>
+        <button data-rate="5">轻量</button>
+        <button data-rate="10" aria-pressed="true">标准</button>
+        <button data-rate="20">增强</button>
+      </div>
+      <p id="instruction" hidden></p>
       <div class="actions">
         <button id="start" class="primary">
           <svg id="playIcon" viewBox="0 0 24 24"><path d="M7 4.5Q7 3.2 8.3 4L20 11.2Q21 12 20 12.8L8.3 20Q7 20.8 7 19.5Z"/></svg>
@@ -87,9 +93,9 @@
     </footer>
   </main>
   <dialog id="about">
-    <h2>掌温 1.2</h2>
-    <p>CPU 微暖会保持亮屏，由一个低优先级线程绘制动态背景，每 100 毫秒分配约 20 毫秒给绘图。实际升温取决于硬件和环境，可能没有明显变化。</p>
-    <p>电池升温 1°C 后绘图时间减半。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
+    <h2>掌温 1.3</h2>
+    <p>CPU 微暖可定时 1 至 30 分钟。一个低优先级线程绘制背景，轻量、标准、增强每秒最多绘图 5、10、20 次，每次约 20 毫秒以内。实际 CPU 占用和温升会有差异。</p>
+    <p>电池达到 35°C 后增强档降至标准。升温 1°C 后每秒最多绘图 10 次，每次约 10 毫秒以内。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
     <p>温度监测读取 Android 上报的电池温度，达到设定值时结束监测并在页面提示。读数有延迟，不能代表握持处温度。请勿依赖本应用作过热保护。</p>
     <p>主进程 CPU 按单核计算，每 5 秒更新，可能超过 100%。不含 WebView 独立渲染进程。锁屏或离开应用会暂停普通监测。</p>
     <p id="system">尚未收到 Android 数据。</p>
@@ -97,8 +103,8 @@
   </dialog>
   <dialog id="picker">
     <h2><label for="amount">自定义时长</label></h2>
-    <p>设置 1 至 60 分钟，取整数。</p>
-    <input id="amount" type="number" inputmode="numeric" min="1" max="60" step="1" required>
+    <p>设置 1 至 <span id="minuteLimit">30</span> 分钟，取整数。</p>
+    <input id="amount" type="number" inputmode="numeric" min="1" max="30" step="1" required>
     <div class="actions"><button id="cancel">取消</button><button class="primary" id="confirm">确定</button></div>
   </dialog>
 </body>

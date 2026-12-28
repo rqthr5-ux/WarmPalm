@@ -35,6 +35,10 @@ h1{font-size:23px;letter-spacing:1px;font-weight:720}
 .round{width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #42210c0b,inset 0 0 0 1px #e6ddd1}
 .round svg{width:23px;height:23px;stroke-width:2}
 #remaining{font:600 26px/48px Arial;letter-spacing:.025em;white-space:nowrap}
+#pace{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+#pace span{font-size:14px;font-weight:600;margin-right:6px}
+#pace button{flex:1;background:var(--pale);font-size:14px;min-height:40px}
+#pace button[aria-pressed=true]{background:#352820;color:white}
 #instruction{text-align:center;color:#77513d;font-size:13px;margin:0 0 11px}
 #note.blocked{color:#913a16;font-weight:600}
 #stop.full{width:100%;background:#352820;color:white;font-size:17px}
@@ -56,7 +60,7 @@ h1{font-size:23px;letter-spacing:1px;font-weight:720}
 .section-title svg{color:#7d6554;width:19px;height:19px}
 h2{font-size:16px;font-weight:630}
 #duration{margin-left:auto;font-size:14px;color:var(--muted)}
-#minutes{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:12px}
+#minutes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin-top:12px}
 #minutes button,#stop,#cancel{background:var(--pale);font-size:14px}
 #minutes button[aria-pressed=true]{background:#352820;color:white}
 #track{height:56px;display:flex;align-items:center}
@@ -81,7 +85,8 @@ dialog p{margin:13px 0;line-height:1.65;color:#64554a;font-size:14px}
 dialog .primary{margin-top:5px}
 dialog .actions .primary{margin:0}
 input{display:block;background:white;width:100%;margin-bottom:20px;font-size:26px;padding:10px 15px;border:1px solid var(--line);user-select:text}
-@media (max-height:740px){main{gap:10px;padding-block:9px}.stats{padding:11px 0}#note{margin-top:7px}#minutes{margin-top:8px}.dial{width:min(100%,40vh)}}
+@media (max-height:780px){main{gap:9px;padding-block:9px}.stats{padding:11px 0}#note{margin-top:7px}#minutes{margin-top:8px}.dial{width:min(100%,40vh)}}
+@media (max-height:665px){main{gap:6px;padding-block:6px}.stats{padding:8px 0}#pace{margin-bottom:8px}.dial{min-width:min(100%,255px)}}
 @media (max-width:345px){main{padding-inline:14px}#minutes{gap:4px}#minutes button{font-size:13px}#status{font-size:12px}}
 @media (min-width:560px){body{background:#e7e2d9;padding:24px 0}main{min-height:min(880px,calc(100vh - 48px));background:var(--bg);border-radius:36px;padding:24px 30px;box-shadow:0 16px 64px #49311d16;width:418px}}
 @media (prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}

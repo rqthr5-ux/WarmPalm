@@ -120,8 +120,14 @@ public final class MainActivity extends Activity {
 
     private final Runnable deadline = () -> stopDisplay("计时结束");
 
-    private void requestDisplay(int limit, int minutes) {
+    private void requestDisplay(int limit, int minutes, int rate) {
         if (session.running()) { publish(); return; }
+        DrawingPace requested = DrawingPace.requested(rate);
+        if (requested == null) {
+            record("请选择有效的绘图档位");
+            publish();
+            return;
+        }
         if (!inFront()) {
             record("请解锁并在前台全屏打开掌温");
             publish();
@@ -149,7 +155,7 @@ public final class MainActivity extends Activity {
             long now = SystemClock.elapsedRealtime();
             long remaining = session.remainingMs(now);
             ui.postDelayed(deadline, remaining);
-            backdrop.begin(now + remaining, tenths);
+            backdrop.begin(now + remaining, tenths, requested);
         } catch (RuntimeException unavailable) {
             stopDisplay("CPU 绘图未能启动");
             return;
@@ -207,6 +213,7 @@ public final class MainActivity extends Activity {
         if (blocked == null && isInMultiWindowMode()) blocked = "请全屏使用";
         String payload = "window.palmDevice(" + JSONObject.quote(model) + ","
             + tenths + "," + cpu + "," + thermal + ",{active:" + active
+            + ",reduced:" + backdrop.reduced()
             + ",limit:" + selectedLimit + ",minutes:" + selectedMinutes
             + ",left:" + session.remainingMs(SystemClock.elapsedRealtime())
             + ",summary:" + JSONObject.quote(active ? session.summary() : "")
@@ -217,8 +224,8 @@ public final class MainActivity extends Activity {
 
     // Only the offline, bundled page is loaded. These two commands cannot alter the policy.
     private final class Controls {
-        @JavascriptInterface public void begin(int limit, int minutes) {
-            ui.post(() -> requestDisplay(limit, minutes));
+        @JavascriptInterface public void begin(int limit, int minutes, int rate) {
+            ui.post(() -> requestDisplay(limit, minutes, rate));
         }
         @JavascriptInterface public void stop() {
             ui.post(() -> stopDisplay("已手动停止"));

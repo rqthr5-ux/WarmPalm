@@ -26,15 +26,19 @@ final class CpuBackdrop extends View {
         setVisibility(INVISIBLE);
     }
 
-    void begin(long deadline, int initialTemp) {
+    void begin(long deadline, int initialTemp, DrawingPace requested) {
         stop();
-        current = new Renderer(deadline, initialTemp);
+        current = new Renderer(deadline, initialTemp, requested);
         current.start();
+    }
+
+    boolean reduced() {
+        return current != null && current.pace != current.requested;
     }
 
     void renew(int tenths) {
         if (current == null) return;
-        if (tenths - current.initial >= 10) current.throttled = true;
+        current.pace = current.pace.adjust(current.initial, tenths);
         current.heartbeat = SystemClock.elapsedRealtime();
     }
 
@@ -55,12 +59,16 @@ final class CpuBackdrop extends View {
         final int initial;
         final int[] pixels = new int[WIDTH * HEIGHT];
         volatile long heartbeat = SystemClock.elapsedRealtime();
-        volatile boolean pending, throttled;
+        final DrawingPace requested;
+        volatile DrawingPace pace;
+        volatile boolean pending;
 
-        Renderer(long deadline, int initial) {
+        Renderer(long deadline, int initial, DrawingPace requested) {
             super("PalmArtwork");
             this.deadline = deadline;
             this.initial = initial;
+            this.requested = requested;
+            pace = requested.adjust(initial, initial);
         }
 
         private boolean permitted(long now) {
@@ -84,7 +92,8 @@ final class CpuBackdrop extends View {
                 while (permitted(SystemClock.elapsedRealtime())) {
                     // Render at most one frame per slice. Slow frames continue in the next slice.
                     long slice = SystemClock.elapsedRealtimeNanos();
-                    long budget = throttled ? 10_000_000L : 20_000_000L;
+                    DrawingPace active = pace;
+                    long budget = active.budgetMs * 1_000_000L;
                     if (!pending) {
                         if (row == 0) seconds = (SystemClock.elapsedRealtime() - start) / 1000.0;
                         while (permitted(SystemClock.elapsedRealtime())
@@ -98,9 +107,9 @@ final class CpuBackdrop extends View {
                             }
                         }
                     }
-                    // No catch-up after a stall. Always yield at least 80% of a 100 ms period.
+                    // Never catch up after a stall. Leave the rest of the interval idle.
                     long used = (SystemClock.elapsedRealtimeNanos() - slice) / 1_000_000L;
-                    Thread.sleep(Math.max(throttled ? 90L : 80L, 100L - used));
+                    Thread.sleep(active.sleepMs(used));
                 }
             } catch (InterruptedException stopped) {
                 return;

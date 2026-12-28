@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     def bridge():
         page.evaluate("""() => {
             window.calls=[];
-            window.Palm={begin:(c,m)=>calls.push([c,m]),stop:()=>calls.push('stop')};
+            window.Palm={begin:(c,m,r)=>calls.push([c,m,r]),stop:()=>calls.push('stop')};
         }""")
 
     def inject(temp=307, level=0, **state):
@@ -33,11 +33,14 @@ with sync_playwright() as pw:
         page.evaluate("([t,l,d])=>window.palmDevice('界面测试',t,1.25,l,d)", [temp,level,display])
 
     assert text("number") == "35" and text("battery") == "—"
-    assert text("warm") == "CPU 微暖" and "单线程" in text("instruction")
+    assert text("warm") == "CPU 微暖" and item("pace").is_visible()
+    assert page.locator('[data-rate="10"]').get_attribute("aria-pressed") == "true"
     assert item("start").is_disabled()
-    for w,h in [(340,670),(393,800),(412,890),(448,920)]:
+    for w,h in [(320,640),(340,670),(360,741),(393,800),(412,890),(448,920)]:
         page.set_viewport_size(dict(width=w,height=h))
         assert page.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight"), (w,h)
+        assert page.locator("#minutes button:visible").evaluate_all(
+            "bs=>bs.length===6 && bs.every(b=>b.offsetTop===bs[0].offsetTop && b.scrollWidth<=b.clientWidth)")
     page.set_viewport_size(dict(width=393,height=800))
     bridge()
     inject(blocked="请先断开充电连接")
@@ -63,7 +66,7 @@ with sync_playwright() as pw:
     assert item("start").is_disabled()
     inject(499)
     click("start")
-    assert page.evaluate("calls")==[[50,2]]
+    assert page.evaluate("calls")==[[50,2,10]]
     inject()
     for _ in range(20):
         click("minus")
@@ -71,7 +74,34 @@ with sync_playwright() as pw:
     assert item("start").is_disabled()
     for _ in range(5):
         click("plus")
-    assert item("custom").is_hidden()
+    assert item("custom").is_visible()
+    click("custom")
+    assert item("amount").get_attribute("max")=="30" and text("minuteLimit")=="30"
+    for value in [0,31,1.5,30]:
+        item("amount").evaluate("(el,n)=>el.value=n",value)
+        click("confirm")
+        assert item("picker").is_visible()==(value!=30)
+    assert text("duration")=="30 分钟"
+    page.locator('[data-rate="20"]').evaluate("el=>el.click()")
+    page.reload()
+    bridge()
+    inject()
+    assert text("duration")=="30 分钟" and item("custom").get_attribute("aria-pressed")=="true"
+    click("start")
+    assert page.evaluate("calls")==[[35,30,20]]
+    inject(307,active=True,minutes=30,left=1800000)
+    assert text("remaining")=="30:00" and item("pace").is_hidden()
+    page.clock.run_for(3100)
+    assert text("remaining")=="29:57"
+    inject(317,active=True,minutes=30,left=1796000,reduced=True)
+    assert "降低" in text("instruction")
+    inject(317,seq=1,blocked="请先断开充电连接",result="已接入电源")
+    assert item("start").is_disabled() and text("report")=="已接入电源"
+    inject()
+    page.locator('[data-rate="5"]').evaluate("el=>el.click()")
+    click("start")
+    assert page.evaluate("calls.at(-1)")==[35,30,5]
+    page.locator('[data-rate="10"]').evaluate("el=>el.click()")
     page.locator('[data-min="5"]').evaluate("el=>el.click()")
     page.reload()
     assert text("duration")=="5 分钟" and text("number")=="35"
@@ -79,7 +109,7 @@ with sync_playwright() as pw:
     inject()
     page.locator('[data-min="2"]').evaluate("el=>el.click()")
     click("start")
-    assert page.evaluate("calls")==[[35,2]]
+    assert page.evaluate("calls")==[[35,2,10]]
     assert item("stop").is_hidden(), "Only a native acknowledgment may start the countdown"
     inject(310,active=True,left=116000)
     assert item("start").is_hidden() and item("stop").is_visible() and item("monitor").is_disabled()
@@ -107,8 +137,9 @@ with sync_playwright() as pw:
     assert text("report")=="窗口失去焦点"
     click("monitor")
     assert text("number")=="38" and item("custom").is_visible()
-    assert item("high").text_content()=="42°"
+    assert item("high").text_content()=="42°" and item("pace").is_hidden()
     click("custom")
+    assert item("amount").get_attribute("max")=="60" and text("minuteLimit")=="60"
     for value in [0,61,1.5,60]:
         item("amount").evaluate("(el,n)=>el.value=n",value)
         click("confirm")
