@@ -19,7 +19,7 @@
       <button id="info" class="icon" aria-label="关于掌温"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg></button>
     </header>
     <div class="switch" aria-label="选择模式">
-      <button id="warm" aria-pressed="true">屏幕微暖</button>
+      <button id="warm" aria-pressed="true">CPU 微暖</button>
       <button id="monitor" aria-pressed="false">温度监测</button>
     </div>
     <section class="dial">
@@ -74,7 +74,7 @@
       </div>
     </section>
     <footer>
-      <p id="instruction">窗口亮度 70% · 温升 2°C 即停</p>
+      <p id="instruction">单线程绘图 · 电池升温 2°C 即停</p>
       <div class="actions">
         <button id="start" class="primary">
           <svg id="playIcon" viewBox="0 0 24 24"><path d="M7 4.5Q7 3.2 8.3 4L20 11.2Q21 12 20 12.8L8.3 20Q7 20.8 7 19.5Z"/></svg>
@@ -87,9 +87,9 @@
     </footer>
   </main>
   <dialog id="about">
-    <h2>掌温 1.0</h2>
-    <p>微暖模式让屏幕保持亮起，向 Android 请求 70% 窗口亮度，利用屏幕正常运行的余热。实际升温取决于环境与系统调节，可能没有明显变化。</p>
-    <p>电池升温达到 2°C、达到温度上限、到时、接入电源或离开页面时，应用会结束微暖并恢复系统亮度策略。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
+    <h2>掌温 1.1</h2>
+    <p>CPU 微暖会保持亮屏，由一个低优先级线程绘制动态背景，每 100 毫秒分配约 20 毫秒给绘图。实际升温取决于硬件和环境，可能没有明显变化。</p>
+    <p>电池升温 1°C 后绘图时间减半。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
     <p>温度监测读取 Android 上报的电池温度，达到设定值时结束监测并在页面提示。读数有延迟，不能代表握持处温度。请勿依赖本应用作过热保护。</p>
     <p>主进程 CPU 按单核计算，每 5 秒更新，可能超过 100%。不含 WebView 独立渲染进程。锁屏或离开应用会暂停普通监测。</p>
     <p id="system">尚未收到 Android 数据。</p>

@@ -139,7 +139,7 @@
     $('number').textContent=active ? value.toFixed(1) : String(value);
     $('readout').classList.toggle('compact',active);
     paint(value,m.min);
-    $('status').textContent=active ? (heat?'亮屏中 · 上限 ':running?'监测中 · 提醒 ':'已暂停 · 提醒 ')+m.target+'°C'
+    $('status').textContent=active ? (heat?'绘图中 · 上限 ':running?'监测中 · 提醒 ':'已暂停 · 提醒 ')+m.target+'°C'
       : heat?'达到上限后停止':'达到设定值时提醒';
     $('stepper').hidden=$('minutes').hidden=active;
     $('remaining').hidden=$('track').hidden=!active;
@@ -170,7 +170,7 @@
     $('report').hidden=!note;
     $('report').textContent=note;
     $('instruction').hidden=!heat;
-    $('instruction').textContent=active?'仅使用屏幕余热，请勿遮盖或贴肤取暖':'窗口亮度 70% · 电池升温 2°C 即停';
+    $('instruction').textContent=active?'CPU 正在绘图，请勿遮盖或贴肤取暖':'单线程绘图 · 电池升温 2°C 即停';
     $('note').textContent=(!active && blocked) || (heat
       ? '仅前台运行，升温幅度因环境而异' : '电池温度不同于机身表面温度 · 仅前台提醒');
     $('note').classList.toggle('blocked',!active && !!blocked);

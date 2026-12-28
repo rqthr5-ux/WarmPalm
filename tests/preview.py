@@ -33,6 +33,7 @@ with sync_playwright() as pw:
         page.evaluate("([t,l,d])=>window.palmDevice('界面测试',t,1.25,l,d)", [temp,level,display])
 
     assert text("number") == "35" and text("battery") == "—"
+    assert text("warm") == "CPU 微暖" and "单线程" in text("instruction")
     assert item("start").is_disabled()
     for w,h in [(340,670),(393,800),(412,890),(448,920)]:
         page.set_viewport_size(dict(width=w,height=h))
@@ -74,6 +75,8 @@ with sync_playwright() as pw:
     inject(310,active=True,left=116000)
     assert item("start").is_hidden() and item("stop").is_visible() and item("monitor").is_disabled()
     assert text("remaining")=="01:56" and text("number")=="31.0"
+    assert "绘图中" in text("status")
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor")=="rgba(0, 0, 0, 0)"
     page.clock.run_for(3100)
     assert text("remaining")=="01:53" and text("number")=="31.0"
     page.screenshot(path=str(output / "ui-active-test.png"))

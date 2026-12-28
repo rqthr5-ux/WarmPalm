@@ -41,7 +41,8 @@ public final class MainActivity extends Activity {
     private Double cpu;
     private long cpuStart, timeStart;
     private ThermalWatch thermalWatch;
-    private float oldBrightness;
+    private CpuBackdrop backdrop;
+    private long runCpu, runTime;
     private boolean wasKept;
     private int resultNumber, selectedLimit, selectedMinutes;
     private String resultText = "";
@@ -137,17 +138,20 @@ public final class MainActivity extends Activity {
         selectedLimit = limit;
         selectedMinutes = minutes;
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
-        oldBrightness = attrs.screenBrightness;
+        runCpu = Process.getElapsedCpuTime();
+        runTime = SystemClock.elapsedRealtime();
         wasKept = (attrs.flags & KEEP) != 0;
         windowChanged = true;
         try {
-            // Scoped to this foreground window. No system settings or power overrides.
-            attrs.screenBrightness = 0.70f;
+            // Keep the user's brightness setting and all system thermal policies.
             attrs.flags |= KEEP;
             getWindow().setAttributes(attrs);
-            ui.postDelayed(deadline, session.remainingMs(SystemClock.elapsedRealtime()));
+            long now = SystemClock.elapsedRealtime();
+            long remaining = session.remainingMs(now);
+            ui.postDelayed(deadline, remaining);
+            backdrop.begin(now + remaining, tenths);
         } catch (RuntimeException unavailable) {
-            stopDisplay("无法启用窗口亮度");
+            stopDisplay("CPU 绘图未能启动");
             return;
         }
         publish();
@@ -157,7 +161,7 @@ public final class MainActivity extends Activity {
         ui.removeCallbacks(deadline);
         if (!windowChanged) return;
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
-        attrs.screenBrightness = oldBrightness;
+        backdrop.stop();
         if (!wasKept) attrs.flags &= ~KEEP;
         getWindow().setAttributes(attrs);
         windowChanged = false;
@@ -170,7 +174,13 @@ public final class MainActivity extends Activity {
 
     private void complete(String reason) {
         restoreDisplay();
-        if (reason != null) record(reason + " · " + session.summary());
+        if (reason != null) {
+            long elapsed = SystemClock.elapsedRealtime() - runTime;
+            double used = Process.getElapsedCpuTime() - runCpu;
+            String average = elapsed < 5000 ? "" : String.format(java.util.Locale.ROOT,
+                    " · 主进程平均 CPU %.1f%%", Math.max(0, used) * 100.0 / elapsed);
+            record(reason + " · " + session.summary() + average);
+        }
     }
 
     private void stopDisplay(String reason) {
@@ -183,6 +193,7 @@ public final class MainActivity extends Activity {
             String reason = inFront() ? session.update(SystemClock.elapsedRealtime(),
                 tenths, thermal, unplugged, healthy, percent) : session.end("已离开前台");
             if (reason != null) complete(reason);
+            else if (tenths != null) backdrop.renew(tenths);
         }
         publish();
     }
@@ -238,9 +249,12 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.rgb(250,248,243));
+        backdrop = new CpuBackdrop(this, () -> stopDisplay("状态更新中断，已停止绘图"));
+        frame.addView(backdrop, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
         page = new WebView(this);
         frame.addView(page, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-        page.setBackgroundColor(Color.rgb(250,248,243));
+        page.setBackgroundColor(Color.TRANSPARENT);
         page.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);

@@ -1,14 +1,16 @@
-# 掌温 1.0
+# 掌温 1.1
 
-适用于小米 14 Ultra 的 Android 离线应用。主界面提供「屏幕微暖」和「温度监测」。应用只显示 Android 报告的电池读数，温度上限用来停止本次运行。手机没有可供应用精确控温的加热器，手握位置的温度可能与电池读数差别很大。
+适用于小米 14 Ultra 的 Android 离线应用。主界面提供「CPU 微暖」和「温度监测」。应用只显示 Android 报告的电池读数，温度上限用来停止本次运行。手机没有可供应用精确控温的加热器，手握位置的温度可能与电池读数差别很大。
 
-## 屏幕微暖
+## CPU 微暖
 
-断开有线和无线电源，全屏打开应用。点刻度或加减键选择电池温度上限（30–37°C），再选 1–5 分钟。默认 35°C、2 分钟。点击「开启微暖」后，应用临时保持屏幕亮起，并向系统请求 70% 的窗口亮度。可以随时点击「停止微暖」。
+断开有线和无线电源，全屏打开应用。点刻度或加减键选择电池温度上限（30–37°C），再选 1–5 分钟。默认 35°C、2 分钟。点击「开启微暖」后，应用保持屏幕亮起，沿用系统亮度。一个低优先级 CPU 线程逐行绘制流动的琥珀色背景。可以随时点击「停止微暖」。
 
-屏幕工作会耗电并产生余热，系统会根据实际情况调节亮度。若手机原有亮度较高，这个模式甚至可能降低屏幕功耗。机身可能没有明显升温。应用不运行压力测试，不修改全局设置或系统温控。请勿遮盖设备或将手机长时间贴在皮肤上，感觉烫手请立即停止使用。
+每 100 毫秒最多安排约 20 毫秒绘制，完成一帧后就休眠，未完成的图像在下一轮继续。电池读数较开始上升 1°C 后，每轮绘图预算降至约 10 毫秒。线程独立检查截止时间，超过 8.5 秒未收到主线程状态更新也会退出。时间预算只适用于绘图线程，不能作为应用总 CPU 占用的上限。运行满 5 秒后，结束时会显示本次主进程平均 CPU 占用。
 
-出现以下任一情况，应用会拒绝启动或结束当前微暖，并在结束时恢复原有窗口亮度与常亮策略。
+CPU 绘图会消耗电量和产生余热。机身可能没有明显升温。应用不修改全局设置或系统温控。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止使用。
+
+出现以下任一情况，应用会拒绝启动或结束当前微暖，并在结束时释放绘图线程和常亮请求。
 
 - 计时结束，电池读数达到上限，或比本次开始时上升至少 2°C。
 - 电池低于 10°C，剩余电量低于 20%，接通电源，或电池状态异常。
@@ -40,9 +42,10 @@ CPU 数字按应用主进程的 CPU 时间增量除以经过时间计算，每 5
 
 ```powershell
 New-Item -ItemType Directory -Force output/session-tests | Out-Null
-javac -encoding UTF-8 --release 8 -d output/session-tests src/cn/rq/warmpalm/DisplaySession.java tests/DisplaySessionTest.java
+javac -encoding UTF-8 --release 8 -d output/session-tests src/cn/rq/warmpalm/DisplaySession.java src/cn/rq/warmpalm/AmberField.java tests/DisplaySessionTest.java tests/AmberFieldTest.java
 java -cp output/session-tests cn.rq.warmpalm.DisplaySessionTest
+java -cp output/session-tests cn.rq.warmpalm.AmberFieldTest
 python tests/preview.py
 ```
 
-Java 测试覆盖温度、电量、接电、热状态与计时边界。界面回归测试使用 Python Playwright 与 Chromium，需要提前安装。测试中的合成数据和虚拟时钟只供验证交互使用，均不打入 APK。真实温升、窗口亮度恢复和 CPU 占用需在手机上实测。
+Java 测试覆盖温度、电量、接电、热状态、计时边界和绘图输出。界面回归测试使用 Python Playwright 与 Chromium，需要提前安装。测试中的合成数据和虚拟时钟只供验证交互使用，均不打入 APK。真实温升、线程退出和 CPU 占用需在手机上实测。

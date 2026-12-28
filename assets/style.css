@@ -39,7 +39,16 @@ h1{font-size:23px;letter-spacing:1px;font-weight:720}
 #note.blocked{color:#913a16;font-weight:600}
 #stop.full{width:100%;background:#352820;color:white;font-size:17px}
 #stop.full::before{content:"";width:12px;height:12px;border-radius:3px;background:#fff}
-.illuminated,.illuminated main{background:#fffcf2}
+.illuminated,.illuminated main{background:transparent}
+.illuminated .stats,.illuminated .switch{background:#fffaf0a8}
+.illuminated .switch button[aria-pressed=false]{opacity:.75}
+.illuminated .dial #scale ellipse{opacity:.42}
+.illuminated #trend,.illuminated #note,.illuminated #model,.illuminated #duration,
+.illuminated .stats span,.illuminated .switch button{color:#593823}
+.illuminated #scale text{fill:#674631}
+.illuminated .switch button[aria-pressed=false]{opacity:.85}
+.illuminated #track{border-radius:8px}
+.illuminated #track progress::-webkit-progress-bar{background:#f2e3cc}
 .illuminated #scale{cursor:default}
 .illuminated .stats{border-color:#e8d5be}
 #report{padding:10px 14px;border-radius:14px;color:#913a16;background:#ffecd9;font-size:14px;text-align:center}
