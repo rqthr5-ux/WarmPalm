@@ -9,13 +9,14 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.view.View;
 
-/** CPU-drawn wallpaper. Only one limited, low-priority worker per running session. */
+import java.util.concurrent.ExecutionException;
+
+/** Foreground CPU-drawn wallpaper. Pixel buffers and worker threads belong to one session. */
 final class CpuBackdrop extends View {
-    private static final int WIDTH = 360, HEIGHT = 720;
     private static final long HEARTBEAT_MS = 8500;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect area = new Rect();
-    private final Bitmap image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+    private Bitmap image;
     private final Runnable onFailure;
     private Renderer current;
 
@@ -33,7 +34,7 @@ final class CpuBackdrop extends View {
     }
 
     boolean reduced() {
-        return current != null && current.pace != current.requested;
+        return current != null && current.effectivePace() != current.requested;
     }
 
     void renew(int tenths) {
@@ -47,9 +48,11 @@ final class CpuBackdrop extends View {
         current = null;
         if (old != null) old.interrupt();
         setVisibility(INVISIBLE);
+        image = null;
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        if (image == null) return;
         area.set(0, 0, getWidth(), getHeight());
         canvas.drawBitmap(image, null, area, paint);
     }
@@ -57,8 +60,8 @@ final class CpuBackdrop extends View {
     private final class Renderer extends Thread {
         final long deadline;
         final int initial;
-        final int[] pixels = new int[WIDTH * HEIGHT];
-        volatile long heartbeat = SystemClock.elapsedRealtime();
+        final long start = SystemClock.elapsedRealtime();
+        volatile long heartbeat = start;
         final DrawingPace requested;
         volatile DrawingPace pace;
         volatile boolean pending;
@@ -71,50 +74,58 @@ final class CpuBackdrop extends View {
             pace = requested.adjust(initial, initial);
         }
 
-        private boolean permitted(long now) {
+        DrawingPace effectivePace() {
+            return pace.atElapsed(SystemClock.elapsedRealtime() - start);
+        }
+
+        private boolean permitted() {
+            long now = SystemClock.elapsedRealtime();
             return !isInterrupted() && now < deadline && now - heartbeat < HEARTBEAT_MS;
         }
 
-        private void showFrame() {
-            if (current != this || SystemClock.elapsedRealtime() >= deadline) return;
-            image.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-            setVisibility(VISIBLE);
-            invalidate();
-            pending = false;
+        private void showFrame(FramePainter frame, DrawingPace active) {
+            try {
+                if (current != this || !permitted() || effectivePace() != active) return;
+                if (image == null || image.getWidth() != frame.width) {
+                    image = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888);
+                }
+                image.setPixels(frame.pixels, 0, frame.width, 0, 0, frame.width, frame.height);
+                setVisibility(VISIBLE);
+                invalidate();
+            } finally {
+                pending = false;
+            }
+        }
+
+        // Releasing the painter on a downshift also releases its parallel workers.
+        private void drawAt(DrawingPace active) throws InterruptedException, ExecutionException {
+            try (FramePainter frame = new FramePainter(active == DrawingPace.DETAIL,
+                    Runtime.getRuntime().availableProcessors())) {
+                while (permitted() && effectivePace() == active) {
+                    long slice = SystemClock.elapsedRealtimeNanos();
+                    long until = slice + active.budgetMs * 1_000_000L;
+                    if (!pending && frame.drawSlice((SystemClock.elapsedRealtime() - start) / 1000.0,
+                            () -> permitted() && effectivePace() == active
+                                && SystemClock.elapsedRealtimeNanos() < until)) {
+                        pending = true;
+                        if (!post(() -> showFrame(frame, active))) {
+                            throw new IllegalStateException("Frame delivery failed");
+                        }
+                    }
+                    long used = (SystemClock.elapsedRealtimeNanos() - slice) / 1_000_000L;
+                    Thread.sleep(active.sleepMs(used));
+                }
+            }
         }
 
         @Override public void run() {
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
-                int row = 0;
-                long start = SystemClock.elapsedRealtime();
-                double seconds = 0;
-                while (permitted(SystemClock.elapsedRealtime())) {
-                    // Render at most one frame per slice. Slow frames continue in the next slice.
-                    long slice = SystemClock.elapsedRealtimeNanos();
-                    DrawingPace active = pace;
-                    long budget = active.budgetMs * 1_000_000L;
-                    if (!pending) {
-                        if (row == 0) seconds = (SystemClock.elapsedRealtime() - start) / 1000.0;
-                        while (permitted(SystemClock.elapsedRealtime())
-                                && SystemClock.elapsedRealtimeNanos() - slice < budget) {
-                            AmberField.drawRow(pixels, WIDTH, HEIGHT, row, seconds);
-                            if (++row == HEIGHT) {
-                                row = 0;
-                                pending = true;
-                                post(this::showFrame);
-                                break;
-                            }
-                        }
-                    }
-                    // Never catch up after a stall. Leave the rest of the interval idle.
-                    long used = (SystemClock.elapsedRealtimeNanos() - slice) / 1_000_000L;
-                    Thread.sleep(active.sleepMs(used));
-                }
+                while (permitted()) drawAt(effectivePace());
             } catch (InterruptedException stopped) {
                 return;
-            } catch (RuntimeException unavailable) {
-                // The window and the remaining session must also end if drawing failed.
+            } catch (RuntimeException | ExecutionException unavailable) {
+                // A failed worker must also end the display session.
             }
             post(() -> {
                 if (current == this && SystemClock.elapsedRealtime() < deadline) onFailure.run();

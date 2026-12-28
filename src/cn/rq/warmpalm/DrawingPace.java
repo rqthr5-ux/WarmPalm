@@ -1,10 +1,11 @@
 package cn.rq.warmpalm;
 
-/** A single drawing worker may render at most one frame per interval. */
+/** At most one frame per interval, irrespective of how many workers draw it. */
 enum DrawingPace {
-    LIGHT(200, 20), STANDARD(100, 20), HIGH(50, 20),
+    LIGHT(200, 20), STANDARD(100, 20), HIGH(50, 20), DETAIL(34, 20),
     LIGHT_REDUCED(200, 10), REDUCED(100, 10);
 
+    private static final long DETAIL_MS = 60_000L;
     final int intervalMs, budgetMs;
 
     DrawingPace(int intervalMs, int budgetMs) {
@@ -17,6 +18,7 @@ enum DrawingPace {
             case 5: return LIGHT;
             case 10: return STANDARD;
             case 20: return HIGH;
+            case 30: return DETAIL;
             default: return null;
         }
     }
@@ -26,8 +28,12 @@ enum DrawingPace {
         if (tenths - initialTenths >= 10) {
             return this == LIGHT || this == LIGHT_REDUCED ? LIGHT_REDUCED : REDUCED;
         }
-        if (this == HIGH && tenths >= 350) return STANDARD;
+        if ((this == HIGH || this == DETAIL) && tenths >= 350) return STANDARD;
         return this;
+    }
+
+    DrawingPace atElapsed(long elapsedMs) {
+        return this == DETAIL && elapsedMs >= DETAIL_MS ? HIGH : this;
     }
 
     long sleepMs(long elapsedMs) {

@@ -80,7 +80,7 @@ public final class DisplaySessionTest {
     }
 
     private static void drawing() {
-        check(DrawingPace.requested(0) == null && DrawingPace.requested(21) == null);
+        check(DrawingPace.requested(0) == null && DrawingPace.requested(21) == null && DrawingPace.requested(31) == null);
         for (int rate : new int[]{5, 10, 20}) {
             DrawingPace pace = DrawingPace.requested(rate);
             check(pace.intervalMs == 1000 / rate && pace.budgetMs == 20);
@@ -92,6 +92,16 @@ public final class DisplaySessionTest {
             check(reduced.adjust(300, 300) == reduced);
             check(reduced.adjust(300, 311) == reduced);
         }
+        DrawingPace detail = DrawingPace.requested(30);
+        check(detail == DrawingPace.DETAIL);
+        check(detail.intervalMs == 34 && detail.sleepMs(1000) == 14);
+        check(detail.atElapsed(59_999) == detail);
+        check(detail.atElapsed(60_000) == DrawingPace.HIGH);
+        check(detail.atElapsed(60_001).adjust(345, 350) == DrawingPace.STANDARD);
+        check(detail.adjust(350, 350) == DrawingPace.STANDARD);
+        check(detail.adjust(349, 350).atElapsed(60_000) == DrawingPace.STANDARD);
+        check(detail.adjust(300, 310).atElapsed(60_000) == DrawingPace.REDUCED);
+        check(detail.adjust(300, 310).adjust(300, 300) == DrawingPace.REDUCED);
         check(DrawingPace.HIGH.adjust(350, 350) == DrawingPace.STANDARD);
         DrawingPace capped = DrawingPace.HIGH.adjust(349, 350);
         check(capped == DrawingPace.STANDARD && capped.adjust(349, 349) == capped);

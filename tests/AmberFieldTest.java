@@ -3,6 +3,7 @@ package cn.rq.warmpalm;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 
 /** Plain JDK test. Optionally write a contact sheet to the supplied PNG path. */
@@ -27,7 +28,35 @@ public final class AmberFieldTest {
                 + 0.0722 * channel(color);
     }
 
+    private static void verifyFrame(FramePainter frame, double seconds) {
+        int[] reference = new int[frame.pixels.length];
+        for (int y = 0; y < frame.height; y++) {
+            AmberField.drawRow(reference, frame.width, frame.height, y, seconds);
+        }
+        if (!Arrays.equals(frame.pixels, reference)) throw new AssertionError("Torn or missing rows");
+    }
+
+    private static void checkPainter(boolean detail, int cores) throws Exception {
+        try (FramePainter frame = new FramePainter(detail, cores)) {
+            if (frame.width != (detail ? 720 : 360) || frame.height != frame.width * 2) {
+                throw new AssertionError("Wrong render dimensions");
+            }
+            if (frame.drawSlice(0, () -> false)) throw new AssertionError("Cancelled frame");
+            AtomicInteger bands = new AtomicInteger(11);
+            if (frame.drawSlice(1, () -> bands.getAndDecrement() > 0)) {
+                throw new AssertionError("Published partial frame");
+            }
+            if (!frame.drawSlice(2, () -> true)) throw new AssertionError("Incomplete frame");
+            verifyFrame(frame, 1);
+            if (!frame.drawSlice(3, () -> true)) throw new AssertionError("Frame did not reset");
+            verifyFrame(frame, 3);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkPainter(false, 8);
+        checkPainter(true, 1);
+        checkPainter(true, 8);
         int[] pixels = new int[35];
         AmberField.drawRow(pixels, 7, 5, 2, 0);
         for (int i = 0; i < pixels.length; i++) {

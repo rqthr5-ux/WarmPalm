@@ -26,23 +26,45 @@ with sync_playwright() as pw:
             window.Palm={begin:(c,m,r)=>calls.push([c,m,r]),stop:()=>calls.push('stop')};
         }""")
 
-    def inject(temp=307, level=0, **state):
+    def inject(temp=307, level=0, cpu=1.25, **state):
         display=dict(active=False, blocked="", seq=0, result="", limit=35, minutes=2,
                      left=120000, summary="起始 30.7°C · 最高 31.0°C · 最后 31.0°C")
         display.update(state)
-        page.evaluate("([t,l,d])=>window.palmDevice('界面测试',t,1.25,l,d)", [temp,level,display])
+        page.evaluate("([t,l,d,c])=>window.palmDevice('界面测试',t,c,l,d)", [temp,level,display,cpu])
 
     assert text("number") == "35" and text("battery") == "—"
     assert text("warm") == "CPU 微暖" and item("pace").is_visible()
     assert page.locator('[data-rate="10"]').get_attribute("aria-pressed") == "true"
     assert item("start").is_disabled()
-    for w,h in [(320,640),(340,670),(360,741),(393,800),(412,890),(448,920)]:
+    performance = page.locator('[data-rate="30"]')
+    performance.evaluate("el=>el.click()")
+    page.reload()
+    bridge()
+    inject(cpu=232.25)
+    assert performance.get_attribute("aria-pressed")=="true"
+    assert text("cpu")=="232.3 %" and "单核" in page.locator(".cpu-label").inner_text()
+    assert "60 秒" in text("note") and "2°C" in text("note")
+    for w,h in [(320,640),(340,670),(360,741),(371,744),(393,800),(412,890),(448,920)]:
         page.set_viewport_size(dict(width=w,height=h))
         assert page.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight"), (w,h)
         assert page.locator("#minutes button:visible").evaluate_all(
             "bs=>bs.length===6 && bs.every(b=>b.offsetTop===bs[0].offsetTop && b.scrollWidth<=b.clientWidth)")
+        assert page.locator("#pace button:visible").evaluate_all(
+            "bs=>bs.length===4 && bs.every(b=>b.offsetTop===bs[0].offsetTop && b.scrollWidth<=b.clientWidth)")
+        assert page.locator(".cpu-label").evaluate("el=>el.offsetHeight<24 && el.scrollWidth<=el.clientWidth"), (w,h)
     page.set_viewport_size(dict(width=393,height=800))
-    bridge()
+    click("start")
+    assert page.evaluate("calls")==[[35,2,30]]
+    inject(309,active=True)
+    assert "性能" in text("instruction") and text("number")=="30.9"
+    inject(312,active=True,left=60000,reduced=True)
+    assert "降低" in text("instruction") and text("remaining")=="01:00"
+    inject(350)
+    assert item("start").is_disabled() and "标准档" not in text("status")
+    click("plus")
+    assert "标准档" in text("status") and item("start").is_enabled()
+    click("minus")
+    page.locator('[data-rate="10"]').evaluate("el=>el.click()")
     inject(blocked="请先断开充电连接")
     assert item("start").is_disabled() and "充电" in text("note")
     inject(None,None)

@@ -128,6 +128,7 @@
   function render() {
     const m=config(), heat=warming(), active=live(), running=phase==='running';
     const blocked=unavailable();
+    const performanceMode=heat && m.rate===30;
     document.body.classList.toggle('illuminated',heat && active);
     for (const key of Object.keys(modes)) {
       $(key).setAttribute('aria-pressed',String(mode===key));
@@ -142,6 +143,7 @@
     $('readout').classList.toggle('compact',active);
     paint(value,m.min);
     $('status').textContent=active ? (heat?'绘图中 · 上限 ':running?'监测中 · 提醒 ':'已暂停 · 提醒 ')+m.target+'°C'
+      : performanceMode && !blocked && tenths>=350 ? '已达 35°C，将按标准档启动'
       : heat?'达到上限后停止':'达到设定值时提醒';
     $('stepper').hidden=$('minutes').hidden=active;
     $('remaining').hidden=$('track').hidden=!active;
@@ -173,9 +175,13 @@
     $('pace').hidden=!heat || active;
     rates.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===modes.warm.rate)));
     $('instruction').hidden=!heat || !active;
-    $('instruction').textContent=reduced?'已自动降低绘图负载':'CPU 正在绘图，请勿遮盖或贴肤取暖';
-    $('note').textContent=(!active && blocked) || (heat
-      ? '电池升温 2°C 即停 · 手机发烫请立即停用' : '电池温度不同于机身表面温度 · 仅前台提醒');
+    $('instruction').textContent=reduced?'已自动降低绘图负载'
+      : (performanceMode?'性能档运行中':'CPU 正在绘图')+'，请勿遮盖或贴肤取暖';
+    const hint=(!active && blocked) || (
+      !heat ? '电池温度不同于机身表面温度 · 仅前台提醒'
+      : performanceMode && !active ? '性能档限前 60 秒 · 升温 1°C 降档，2°C 即停'
+      : '电池升温 2°C 即停 · 手机发烫请立即停用');
+    if ($('note').textContent!==hint) $('note').textContent=hint;
     $('note').classList.toggle('blocked',!active && !!blocked);
     tick();
   }

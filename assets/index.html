@@ -69,7 +69,7 @@
         <strong id="battery">—</strong>
       </div>
       <div>
-        <span><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>主进程 CPU</span>
+        <span class="cpu-label"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>主进程 CPU（单核）</span>
         <strong id="cpu">—</strong>
       </div>
     </section>
@@ -79,6 +79,7 @@
         <button data-rate="5">轻量</button>
         <button data-rate="10" aria-pressed="true">标准</button>
         <button data-rate="20">增强</button>
+        <button data-rate="30" aria-describedby="note">性能</button>
       </div>
       <p id="instruction" hidden></p>
       <div class="actions">
@@ -89,13 +90,14 @@
         </button>
         <button id="stop" hidden>结束</button>
       </div>
-      <p id="note">读取手机状态中</p>
+      <p id="note" role="status">读取手机状态中</p>
     </footer>
   </main>
   <dialog id="about">
-    <h2>掌温 1.3</h2>
-    <p>CPU 微暖可定时 1 至 30 分钟。一个低优先级线程绘制背景，轻量、标准、增强每秒最多绘图 5、10、20 次，每次约 20 毫秒以内。实际 CPU 占用和温升会有差异。</p>
-    <p>电池达到 35°C 后增强档降至标准。升温 1°C 后每秒最多绘图 10 次，每次约 10 毫秒以内。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
+    <h2>掌温 1.4</h2>
+    <p>CPU 微暖可定时 1 至 30 分钟。轻量、标准、增强档由一个低优先级线程绘制背景，每秒分别最多绘图 5、10、20 轮。</p>
+    <p>性能档用最多 4 个低优先级线程分行绘制 720 × 1440 画面，每秒最多约 30 轮。各档每轮每个线程最多绘图约 20 毫秒。性能档仅在前 60 秒生效，之后自动切到增强档。</p>
+    <p>电池达到 35°C 时，性能档和增强档降至标准档。升温 1°C 后每秒最多绘图 10 次，每次约 10 毫秒以内。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>
     <p>温度监测读取 Android 上报的电池温度，达到设定值时结束监测并在页面提示。读数有延迟，不能代表握持处温度。请勿依赖本应用作过热保护。</p>
     <p>主进程 CPU 按单核计算，每 5 秒更新，可能超过 100%。不含 WebView 独立渲染进程。锁屏或离开应用会暂停普通监测。</p>
     <p id="system">尚未收到 Android 数据。</p>
