@@ -22,7 +22,7 @@ h1{font-size:23px;letter-spacing:1px;font-weight:720}
 .switch button[aria-pressed=true]{color:var(--ink);background:#fff;box-shadow:0 1px 5px #3e210e13,0 1px 2px #3e210e0a}
 .dial{position:relative;width:min(100%,42vh,360px);min-width:min(100%,267px);aspect-ratio:320/271;align-self:center;container-type:inline-size}
 #scale{width:100%;height:auto;overflow:visible;touch-action:manipulation;cursor:pointer}
-#trend{text-align:center;font-size:14px;color:#764722}
+#trend{text-align:center;font-size:13px;color:#764722}
 #ticks{touch-action:none}
 #scale text{font:500 13px system-ui;fill:var(--muted);stroke:none;text-anchor:middle}
 .reading{position:absolute;top:24%;width:100%;text-align:center;pointer-events:none}
@@ -35,6 +35,13 @@ h1{font-size:23px;letter-spacing:1px;font-weight:720}
 .round{width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #42210c0b,inset 0 0 0 1px #e6ddd1}
 .round svg{width:23px;height:23px;stroke-width:2}
 #remaining{font:600 26px/48px Arial;letter-spacing:.025em;white-space:nowrap}
+#instruction{text-align:center;color:#77513d;font-size:13px;margin:0 0 11px}
+#note.blocked{color:#913a16;font-weight:600}
+#stop.full{width:100%;background:#352820;color:white;font-size:17px}
+#stop.full::before{content:"";width:12px;height:12px;border-radius:3px;background:#fff}
+.illuminated,.illuminated main{background:#fffcf2}
+.illuminated #scale{cursor:default}
+.illuminated .stats{border-color:#e8d5be}
 #report{padding:10px 14px;border-radius:14px;color:#913a16;background:#ffecd9;font-size:14px;text-align:center}
 .section-title{gap:7px;height:26px}
 .section-title svg{color:#7d6554;width:19px;height:19px}

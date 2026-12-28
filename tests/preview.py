@@ -1,4 +1,4 @@
-"""Offline UI regression checks. Synthetic device readings never go into the shipped app."""
+"""Test the offline page with a spy in place of Android. No hardware controls."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -19,67 +19,98 @@ with sync_playwright() as pw:
     item = lambda name: page.locator("#" + name)
     text = lambda name: item(name).inner_text()
     click = lambda name: item(name).evaluate("el=>el.click()")
-    inject = lambda temp,level=0: page.evaluate(
-        "([t,l])=>window.palmDevice('Test phone',t,1.25,l)", [temp,level])
 
-    assert text("number") == "40" and text("battery") == "—"
+    def bridge():
+        page.evaluate("""() => {
+            window.calls=[];
+            window.Palm={begin:(c,m)=>calls.push([c,m]),stop:()=>calls.push('stop')};
+        }""")
+
+    def inject(temp=307, level=0, **state):
+        display=dict(active=False, blocked="", seq=0, result="", limit=35, minutes=2,
+                     left=120000, summary="起始 30.7°C · 最高 31.0°C · 最后 31.0°C")
+        display.update(state)
+        page.evaluate("([t,l,d])=>window.palmDevice('界面测试',t,1.25,l,d)", [temp,level,display])
+
+    assert text("number") == "35" and text("battery") == "—"
+    assert item("start").is_disabled()
     for w,h in [(340,670),(393,800),(412,890),(448,920)]:
         page.set_viewport_size(dict(width=w,height=h))
-        assert page.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight")
-        if w == 393:
-            page.screenshot(path=str(output / "preview.png"))
+        assert page.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight"), (w,h)
     page.set_viewport_size(dict(width=393,height=800))
+    bridge()
+    inject(blocked="请先断开充电连接")
+    assert item("start").is_disabled() and "充电" in text("note")
+    inject(None,None)
+    assert item("start").is_disabled()
+    inject()
+    assert text("battery")=="30.7 °C" and text("cpu")=="1.3 %"
+    page.screenshot(path=str(output / "ui-settings-test.png"))
     click("info")
     assert item("about").is_visible()
     click("understood")
     xy=item("scale").bounding_box()
     page.touchscreen.tap(xy["x"]+xy["width"]/2, xy["y"]+xy["height"]*0.06)
-    assert text("number") == "41"
-    for _ in range(12):
+    assert text("number")=="34"
+    for _ in range(10):
         click("plus")
-    assert text("number") == "50" and item("plus").is_disabled()
-    for _ in range(22):
+    assert text("number")=="37" and item("plus").is_disabled()
+    for _ in range(10):
         click("minus")
-    assert text("number") == "32" and item("minus").is_disabled()
+    assert text("number")=="30" and item("minus").is_disabled()
+    assert item("start").is_disabled()
+    for _ in range(5):
+        click("plus")
+    assert item("custom").is_hidden()
+    page.locator('[data-min="5"]').evaluate("el=>el.click()")
+    page.reload()
+    assert text("duration")=="5 分钟" and text("number")=="35"
+    bridge()
+    inject()
+    page.locator('[data-min="2"]').evaluate("el=>el.click()")
+    click("start")
+    assert page.evaluate("calls")==[[35,2]]
+    assert item("stop").is_hidden(), "Only a native acknowledgment may start the countdown"
+    inject(310,active=True,left=116000)
+    assert item("start").is_hidden() and item("stop").is_visible() and item("monitor").is_disabled()
+    assert text("remaining")=="01:56" and text("number")=="31.0"
+    page.clock.run_for(3100)
+    assert text("remaining")=="01:53" and text("number")=="31.0"
+    page.screenshot(path=str(output / "ui-active-test.png"))
+    click("stop")
+    assert page.evaluate("calls.at(-1)")=="stop"
+    inject(310,seq=1,result="已手动停止")
+    assert text("report")=="已手动停止" and item("stop").is_hidden()
+    click("start")
+    inject(310,active=True,left=500,seq=1)
+    page.clock.run_for(600)
+    assert page.evaluate("calls.at(-1)")=="stop"
+    inject(310,seq=2,result="计时结束")
+    assert text("report")=="计时结束"
+    click("start")
+    inject(310,active=True,seq=2)
+    page.evaluate("window.palmSuspend()")
+    assert page.evaluate("calls.at(-1)")=="stop"
+    inject(310,seq=3,result="窗口失去焦点")
+    assert text("report")=="窗口失去焦点"
+    click("monitor")
+    assert text("number")=="38" and item("custom").is_visible()
     click("custom")
     for value in [0,61,1.5,60]:
         item("amount").evaluate("(el,n)=>el.value=n",value)
         click("confirm")
-        assert item("picker").is_visible() == (value != 60)
-    assert text("duration") == "60 分钟"
-    page.reload()
-    assert text("duration") == "60 分钟" and text("number") == "32"
-    page.locator('[data-min="1"]').evaluate("el=>el.click()")
-    for _ in range(18):
-        click("plus")
-    click("start")
-    assert text("remaining") == "01:00" and text("number") == "26.0"
-    assert item("monitor").is_disabled() and item("minutes").is_hidden()
-    page.clock.run_for(10030)
-    assert text("remaining") == "00:50" and 26 < float(text("number")) < 50
-    page.evaluate("window.palmSuspend()")
-    page.clock.run_for(7000)
-    assert text("remaining") == "00:50" and text("action") == "继续模拟"
-    click("start")
-    page.clock.run_for(15000)
-    assert text("number") == "50.0" and text("remaining") == "00:35"
-    page.screenshot(path=str(output / "simulation.png"))
-    page.clock.run_for(35050)
-    assert "模拟已完成" in text("report") and text("action") == "开始模拟"
-    click("start")
-    click("stop")
-    assert text("report") == "已结束模拟"
-    click("monitor")
-    assert item("start").is_disabled()
-    inject(312)
-    assert text("battery") == "31.2 °C" and text("cpu") == "1.3 %"
+        assert item("picker").is_visible()==(value!=60)
+    assert text("duration")=="60 分钟"
+    page.locator('[data-min="1"]:visible').evaluate("el=>el.click()")
     click("start")
     inject(379)
-    assert text("number") == "37.9" and text("action") == "暂停"
+    assert text("number")=="37.9" and text("action")=="暂停"
+    page.evaluate("window.palmSuspend()")
+    page.clock.run_for(7000)
+    assert text("remaining")=="01:00" and text("action")=="继续监测"
+    click("start")
     inject(380)
     assert "已达到提醒值" in text("report") and "最高 38.0°C" in text("report")
-    click("start")
-    assert text("action") == "开始监测"
     inject(320)
     click("start")
     inject(None)
@@ -91,9 +122,9 @@ with sync_playwright() as pw:
     inject(300)
     click("start")
     page.clock.run_for(60100)
-    assert "计时结束" in text("report")
+    assert "监测到时" in text("report")
     assert not errors, errors
     assert all(url.startswith("file:") for url in requests), requests
-    print("PASS: layout, offline assets, dial, bounds, duration, persistence, simulated ramp, "
-          "foreground pause, resume, deadlines, stop, missing sensor, threshold, thermal event")
+    print("PASS: layout, offline assets, dial, bounds, persistence, native acknowledgment, "
+          "deadline, interrupt, stop, monitor, sensor loss, threshold, thermal event")
     browser.close()

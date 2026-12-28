@@ -3,33 +3,33 @@
   const $ = id => document.getElementById(id);
   const preset = Array.from(document.querySelectorAll('[data-min]'));
   const modes = {
-    simulation: { min:32, max:50, target:40 },
-    monitor: { min:25, max:42, target:38 }
+    warm: {min:30, max:37, target:35, minutes:2, times:[1,2,3,4,5]},
+    monitor: {min:25, max:42, target:38, minutes:5, times:[1,5,10,15]}
   };
-  let mode = 'simulation', minutes = 5, phase = 'ready', lastTime = 0, spent = 0;
-  let timeout, connected = false, tenths = null, thermal = null;
-  let endMessage = '', previousRatio = -1, firstTemp, peakTemp;
-  const config = () => modes[mode];
-  const simulation = () => mode === 'simulation';
-  const elapsed = () => spent + (phase === 'running' ? Math.max(0, performance.now()-lastTime) : 0);
-  const total = () => minutes * 60000;
-  const valid = (value,min,max) => Number.isInteger(value) && value>=min && value<=max;
+  let mode='warm', phase='ready', previousRatio=-1;
+  let tenths=null, thermal=null, previousResult=0, note='', reason='', summary='';
+  let deadline=0, paused=0, timeout, firstTemp, peakTemp;
+  const config=()=>modes[mode];
+  const warming=()=>mode==='warm';
+  const valid=(n,min,max)=>Number.isInteger(n) && n>=min && n<=max;
+  const total=()=>config().minutes*60000;
+  const live=()=>phase!=='ready';
+  const canControl=()=>window.Palm && typeof window.Palm.begin==='function' && typeof window.Palm.stop==='function';
 
   try {
-    const saved = JSON.parse(localStorage.getItem('palm.settings') || '{}');
-    if (valid(saved.minutes,1,60)) minutes = saved.minutes;
+    const saved=JSON.parse(localStorage.getItem('palm.v1')||'{}');
     for (const [key,m] of Object.entries(modes)) {
-      if (valid(saved[key],m.min,m.max)) m.target = saved[key];
+      const pair=saved[key]||{};
+      if (valid(pair.target,m.min,m.max)) m.target=pair.target;
+      if (valid(pair.minutes,1,key==='warm'?5:60)) m.minutes=pair.minutes;
     }
-  } catch (_) { /* Storage is optional for a local preview. */ }
+  } catch (_) {}
 
   function save() {
     try {
-      localStorage.setItem('palm.settings', JSON.stringify({
-        minutes, simulation:modes.simulation.target, monitor:modes.monitor.target
-      }));
+      localStorage.setItem('palm.v1', JSON.stringify(modes));
     } catch (_) {}
-    endMessage = '';
+    note='';
     render();
   }
 
@@ -78,122 +78,154 @@
     if (phase==='ready' && $('scale').hasPointerCapture(e.pointerId)) setFromArc(e);
   };
   const clock = seconds => String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
-  // A scripted curve for visual demonstration only. It never uses hardware feedback.
-  function curve(ms) {
-    const ramp = Math.min(1,ms/Math.min(35000,total()/3));
-    return 26+(config().target-26)*(1-Math.pow(1-ramp,2));
-  }
-  function displayTime() {
-    const ms = Math.min(elapsed(),total());
-    const live = phase!=='ready';
-    const value = !live ? config().target : simulation() ? curve(ms) : tenths/10;
-    const floor = live && simulation() ? 26 : config().min;
-    $('number').textContent = live ? value.toFixed(1) : String(value);
-    $('readout').classList.toggle('compact', live);
-    $('low').textContent = floor+'°';
-    $('high').textContent = config().max+'°';
-    paint(value,floor);
-    if (!live) return;
-    $('remaining').textContent = clock(Math.ceil((total()-ms)/1000));
-    $('progress').value = ms/total();
-    const label = phase==='paused' ? '已暂停' : simulation() ?
-      (value.toFixed(1)===config().target.toFixed(1) ? '模拟恒温' : '模拟升温') : '监测中';
-    $('status').textContent = label+' · '+(simulation()?'目标 ':'提醒 ')+config().target+'°C';
-  }
-  function render() {
-    const m=config(), sim=simulation(), live=phase!=='ready', running=phase==='running';
-    for (const key of Object.keys(modes)) {
-      $(key).setAttribute('aria-pressed',String(mode===key));
-      $(key).disabled = live && mode!==key;
-    }
-    $('field').textContent = sim ? (live?'模拟温度':'模拟目标') : (live?'电池温度':'电池提醒值');
-    if (!live) $('status').textContent = sim ? '仅演示，不加热手机' : '达到设定值时提醒';
-    $('stepper').hidden = $('minutes').hidden = live;
-    $('remaining').hidden = $('track').hidden = $('stop').hidden = !live;
-    $('minus').disabled = m.target<=m.min;
-    $('plus').disabled = m.target>=m.max;
-    $('durationTitle').textContent = live ? '计时进度' : '定时时长';
-    $('duration').textContent = (live?'共 ':'')+minutes+' 分钟';
-    preset.forEach(b => b.setAttribute('aria-pressed',String(Number(b.dataset.min)===minutes)));
-    $('custom').setAttribute('aria-pressed',String(!preset.some(b => Number(b.dataset.min)===minutes)));
-    $('action').textContent = running?'暂停':(live?'继续':'开始')+(sim?'模拟':'监测');
-    $('start').disabled = !sim && tenths===null;
-    $('playIcon').toggleAttribute('hidden',running);
-    $('pauseIcon').toggleAttribute('hidden',!running);
-    $('trend').hidden=sim || !live;
-    if (!sim && live) $('trend').textContent=summary();
-    $('report').hidden = !endMessage;
-    $('report').textContent = endMessage;
-    $('note').textContent = !connected ? (sim?(live?'本次为模拟演示 · 不会加热设备':'点按刻度可调温 · 预览版无实测数据'):'请在 Android 版中读取电池温度')
-      : sim ? (live?'仅模拟，不会加热手机 · 离开时暂停':'点按刻度可调温 · 锁屏或离开时暂停')
-      : tenths===null ? '系统未提供电池温度' : '电池读数有延迟，无法代表表面温度 · 仅前台提醒';
-    displayTime();
-  }
-  function finish(message) {
-    clearTimeout(timeout);
-    phase='ready';
-    spent=0;
-    endMessage=simulation()?message:message+' · '+summary();
-    render();
-  }
-  function summary() {
+
+  function monitorSummary() {
     return '起始 '+(firstTemp/10).toFixed(1)+'°C · 最高 '+(peakTemp/10).toFixed(1)+'°C';
   }
-  function check() {
-    if (phase!=='running') return;
-    if (!simulation()) {
-      if (tenths===null) return finish('无法获取电池温度，已结束监测');
-      peakTemp=Math.max(peakTemp,tenths);
-      if (thermal!==null && thermal>=3) return finish('系统报告过热，请停止使用并让手机自然降温');
-      if (tenths>=config().target*10)
-        return finish('电池 '+(tenths/10).toFixed(1)+'°C 已达到提醒值，监测结束');
-    }
-    if (elapsed()>=total()) finish(simulation()?'模拟已完成 · '+config().target+'°C，'+minutes+' 分钟':'计时结束 · 未收到达到提醒值的读数');
-  }
-  function tick() {
-    check();
-    if (phase!=='running') return;
-    displayTime();
-    timeout = setTimeout(tick, Math.max(50,1000-(elapsed()%1000)+5));
-  }
-  function pause() {
-    if (phase!=='running') return;
-    check();
-    if (phase!=='running') return;
-    spent=elapsed();
-    phase='paused';
+  function stopMonitor(message) {
     clearTimeout(timeout);
+    phase='ready';
+    note=message+' · '+monitorSummary();
     render();
   }
-  $('start').onclick = () => {
+  function checkMonitor() {
+    if (warming() || !live()) return;
+    if (tenths===null) return stopMonitor('无法获取电池温度');
+    if (phase==='paused') return;
+    peakTemp=Math.max(peakTemp,tenths);
+    if (thermal!==null && thermal>=3) return stopMonitor('系统报告过热，请停止使用');
+    if (tenths>=config().target*10) return stopMonitor('已达到提醒值');
+    if (performance.now()>=deadline) stopMonitor('监测到时');
+  }
+
+  // This clock renders the countdown only. Android owns the display and the cutoff.
+  function tick() {
+    clearTimeout(timeout);
+    if (!live()) return;
+    const left=phase==='paused'?paused:Math.max(0,deadline-performance.now());
+    $('remaining').textContent=clock(Math.ceil(left/1000));
+    $('progress').value=1-left/total();
+    if (phase==='paused') return;
+    if (left<=0) {
+      if (!warming()) return checkMonitor();
+      if (canControl()) window.Palm.stop();
+      return;
+    }
+    timeout=setTimeout(tick, Math.min(1000,left)+2);
+  }
+
+  function unavailable() {
+    if (!warming()) return tenths===null?'等待 Android 电池读数':'';
+    if (!canControl()) return '请在手机安装掌温后使用';
+    if (reason) return reason;
+    if (tenths===null || thermal===null) return '尚未获取完整的温度信息';
+    if (tenths>=config().target*10) return '电池已达到所设上限';
+    return '';
+  }
+
+  function render() {
+    const m=config(), heat=warming(), active=live(), running=phase==='running';
+    const blocked=unavailable();
+    document.body.classList.toggle('illuminated',heat && active);
+    for (const key of Object.keys(modes)) {
+      $(key).setAttribute('aria-pressed',String(mode===key));
+      $(key).disabled=active && mode!==key;
+    }
+    $('info').disabled=heat && active;
+    $('field').textContent=active?'当前电池温度':heat?'电池温度上限':'电池提醒值';
+    $('low').textContent=m.min+'°';
+    $('high').textContent=m.max+'°';
+    const value=active && tenths!==null ? tenths/10 : m.target;
+    $('number').textContent=active ? value.toFixed(1) : String(value);
+    $('readout').classList.toggle('compact',active);
+    paint(value,m.min);
+    $('status').textContent=active ? (heat?'亮屏中 · 上限 ':running?'监测中 · 提醒 ':'已暂停 · 提醒 ')+m.target+'°C'
+      : heat?'达到上限后停止':'达到设定值时提醒';
+    $('stepper').hidden=$('minutes').hidden=active;
+    $('remaining').hidden=$('track').hidden=!active;
+    $('minus').disabled=m.target<=m.min;
+    $('plus').disabled=m.target>=m.max;
+    $('durationTitle').textContent=active?'计时进度':'定时时长';
+    $('duration').textContent=(active?'共 ':'')+m.minutes+' 分钟';
+    preset.forEach((b,i)=>{
+      const time=m.times[i];
+      b.hidden=!time;
+      if (!time) return;
+      b.dataset.min=String(time);
+      b.textContent=time+' 分';
+      b.setAttribute('aria-pressed',String(time===m.minutes));
+    });
+    $('custom').hidden=heat;
+    $('custom').setAttribute('aria-pressed',String(!m.times.includes(m.minutes)));
+    $('start').hidden=heat && active;
+    $('stop').hidden=!active;
+    $('stop').classList.toggle('full',heat);
+    $('stop').textContent=heat?'停止微暖':'结束';
+    $('action').textContent=heat?'开启微暖':running?'暂停':active?'继续监测':'开始监测';
+    $('start').disabled=!active && !!blocked;
+    $('playIcon').toggleAttribute('hidden',running);
+    $('pauseIcon').toggleAttribute('hidden',!running);
+    $('trend').hidden=!active;
+    if (active) $('trend').textContent=heat?summary:monitorSummary();
+    $('report').hidden=!note;
+    $('report').textContent=note;
+    $('instruction').hidden=!heat;
+    $('instruction').textContent=active?'仅使用屏幕余热，请勿遮盖或贴肤取暖':'窗口亮度 70% · 电池升温 2°C 即停';
+    $('note').textContent=(!active && blocked) || (heat
+      ? '仅前台运行，升温幅度因环境而异' : '电池温度不同于机身表面温度 · 仅前台提醒');
+    $('note').classList.toggle('blocked',!active && !!blocked);
+    tick();
+  }
+
+  function pause() {
+    if (phase!=='running') return;
+    if (warming()) {
+      if (canControl()) window.Palm.stop();
+      return;
+    }
+    checkMonitor();
+    if (phase!=='running') return;
+    paused=Math.max(0,deadline-performance.now());
+    phase='paused';
+    render();
+  }
+  $('start').onclick=()=>{
     if (phase==='running') return pause();
-    if (!simulation() && tenths===null) return;
-    endMessage='';
-    if (!simulation() && phase==='ready') firstTemp=peakTemp=tenths;
-    lastTime=performance.now();
+    if (unavailable()) return;
+    note='';
+    if (warming()) {
+      window.Palm.begin(config().target,config().minutes);
+      return;
+    }
+    if (phase==='ready') firstTemp=peakTemp=tenths;
+    deadline=performance.now()+(phase==='paused'?paused:total());
     phase='running';
-    check();
-    if (phase==='running') { render(); tick(); }
+    checkMonitor();
+    render();
   };
-  $('stop').onclick = () => finish(simulation()?'已结束模拟':'已结束监测');
-  for (const key of Object.keys(modes)) $(key).onclick = () => {
-    if (phase==='ready') {mode=key; endMessage=''; render();}
+  $('stop').onclick=()=>{
+    if (warming()) {if (canControl()) window.Palm.stop();}
+    else stopMonitor('已结束监测');
   };
-  $('minus').onclick = () => {if (config().target>config().min) {config().target--;save();}};
-  $('plus').onclick = () => {if (config().target<config().max) {config().target++;save();}};
-  preset.forEach(b => b.onclick = () => {minutes=Number(b.dataset.min);save();});
-  $('custom').onclick = () => {
-    $('amount').value=minutes;
+  for (const key of Object.keys(modes)) $(key).onclick=()=>{
+    if (!live()) {mode=key;note='';render();}
+  };
+  $('minus').onclick=()=>{if(config().target>config().min){config().target--;save();}};
+  $('plus').onclick=()=>{if(config().target<config().max){config().target++;save();}};
+  preset.forEach(b=>b.onclick=()=>{config().minutes=Number(b.dataset.min);save();});
+  $('custom').onclick=()=>{
+    if (warming()) return;
+    $('amount').value=config().minutes;
     $('picker').showModal();
     $('amount').focus();
     $('amount').select();
   };
   $('cancel').onclick=()=>$('picker').close();
-  $('confirm').onclick=() => {
-    if (!$('amount').reportValidity()) return;
+  $('confirm').onclick=()=>{
+    if (warming() || !$('amount').reportValidity()) return;
     const v=$('amount').valueAsNumber;
     if (!valid(v,1,60)) return;
-    minutes=v;
+    config().minutes=v;
     $('picker').close();
     save();
   };
@@ -201,20 +233,31 @@
   $('info').onclick=()=>$('about').showModal();
   $('understood').onclick=()=>$('about').close();
 
-  window.palmSuspend = pause;
-  document.addEventListener('visibilitychange', () => {if(document.hidden) pause();});
-  window.palmDevice = (model,temp,cpu,level) => {
-    const first=!connected, changed=tenths!==temp;
-    connected=true;
+  window.palmSuspend=pause;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) pause();});
+  window.palmDevice=(model,temp,cpu,level,display)=>{
     tenths=valid(temp,-500,1200)?temp:null;
     thermal=valid(level,0,6)?level:null;
     $('model').textContent=model;
     $('battery').textContent=tenths===null?'—':(tenths/10).toFixed(1)+' °C';
     $('cpu').textContent=Number.isFinite(cpu)?cpu.toFixed(1)+' %':'—';
     $('system').textContent='系统热状态 · '+(['正常','轻度限制','中度限制','严重限制','临界','紧急','关机'][thermal]||'暂不可用');
-    if (!simulation() && phase==='paused' && tenths===null) return finish('温度读数中断，监测已结束');
-    check();
-    if (first || (changed && !simulation())) render();
+    reason=display.blocked;
+    if (display.active) {
+      mode='warm';
+      phase='running';
+      config().target=display.limit;
+      config().minutes=display.minutes;
+      summary=display.summary;
+      deadline=performance.now()+display.left;
+      note='';
+    } else if (warming()) {
+      phase='ready';
+      if (previousResult!==display.seq) note=display.result;
+    }
+    previousResult=display.seq;
+    checkMonitor();
+    render();
   };
   render();
 })();
