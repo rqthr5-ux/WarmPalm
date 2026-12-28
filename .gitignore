@@ -1,0 +1,30 @@
+# Machine-specific configuration and signing material
+/.local-signing/
+*.dpapi
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+local.properties
+
+# Build products, caches and previews
+/output/
+/build/
+/.gradle/
+/node_modules/
+*.apk
+*.idsig
+*.dex
+*.class
+*.log
+
+# Editor and OS files
+/.idea/
+/.vscode/
+*.iml
+Thumbs.db
+.DS_Store

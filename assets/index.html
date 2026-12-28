@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>掌温 · Xiaomi 14 Ultra</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M11 20C6 15 15 13 11 8 M18 20C13 15 23 11 18 5 M25 20C20 15 29 13 25 8 M5 23Q18 36 31 23"/>
+      </svg>
+      <h1>掌温</h1>
+      <span id="model">14 Ultra 预览</span>
+      <button id="info" class="icon" aria-label="关于掌温"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg></button>
+    </header>
+    <div class="switch" aria-label="选择模式">
+      <button id="simulation" aria-pressed="true">控温模拟</button>
+      <button id="monitor" aria-pressed="false">电池实测</button>
+    </div>
+    <section class="dial">
+      <svg id="scale" viewBox="0 0 320 256" aria-hidden="true">
+        <defs>
+          <radialGradient id="wash" cx="50%" cy="52%" r="52%">
+            <stop offset="0" stop-color="#ffce88" stop-opacity=".83"/>
+            <stop offset=".55" stop-color="#ffcf90" stop-opacity=".48"/>
+            <stop offset="1" stop-color="#ffe2b7" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="160" cy="149" rx="139" ry="129" fill="url(#wash)" stroke="none"/>
+        <g id="ticks"></g>
+        <circle id="handle" r="8" fill="#e84f1e" stroke="#faf8f3" stroke-width="3"/>
+        <text id="low" x="59" y="254">32°</text>
+        <text id="high" x="261" y="254">50°</text>
+      </svg>
+      <div class="reading">
+        <div id="field">模拟目标</div>
+        <div id="readout"><span id="number">40</span><span class="unit">°C</span></div>
+        <div id="status">仅演示，不加热手机</div>
+      </div>
+      <div id="stepper">
+        <button id="minus" class="round" aria-label="降低一度"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="plus" class="round" aria-label="升高一度"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+      <div id="remaining" hidden></div>
+    </section>
+    <div id="trend" hidden></div>
+    <div id="report" hidden role="status"></div>
+    <section class="timing">
+      <div class="section-title">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.1"/><path d="M12 9v5l3 2M10 2h4M18 7l1.5-1.5"/></svg>
+        <h2 id="durationTitle">定时时长</h2>
+        <span id="duration"></span>
+      </div>
+      <div id="minutes">
+        <button data-min="1">1 分</button><button data-min="5">5 分</button>
+        <button data-min="10">10 分</button><button data-min="15">15 分</button>
+        <button id="custom">自定</button>
+      </div>
+      <div id="track" hidden><progress id="progress" max="1" value="0"></progress></div>
+    </section>
+    <section class="stats" aria-label="来自手机的实测值">
+      <div>
+        <span><svg viewBox="0 0 24 24"><path d="M9 14V5a3 3 0 016 0v9a5 5 0 11-6 0zm3-5v8"/><circle cx="12" cy="17.5" r="1"/></svg>电池温度</span>
+        <strong id="battery">—</strong>
+      </div>
+      <div>
+        <span><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>主进程 CPU</span>
+        <strong id="cpu">—</strong>
+      </div>
+    </section>
+    <footer>
+      <div class="actions">
+        <button id="start" class="primary">
+          <svg id="playIcon" viewBox="0 0 24 24"><path d="M7 4.5Q7 3.2 8.3 4L20 11.2Q21 12 20 12.8L8.3 20Q7 20.8 7 19.5Z"/></svg>
+          <svg id="pauseIcon" viewBox="0 0 24 24" hidden><path d="M8 5v14m8-14v14" stroke-width="3.5"/></svg>
+          <span id="action">开始模拟</span>
+        </button>
+        <button id="stop" hidden>结束</button>
+      </div>
+      <p id="note">预览版不读取设备数据</p>
+    </footer>
+  </main>
+  <dialog id="about">
+    <h2>关于掌温</h2>
+    <p>控温模拟用数学曲线演示升温、保持和计时。50°C 仅是可选的模拟值。请勿将手机加热后贴肤取暖。</p>
+    <p>电池实测读取 Android 上报的电池温度，达到设定值时结束监测并在页面提示。读数有延迟，不能代表握持处温度。请勿依赖本应用作过热保护。</p>
+    <p>主进程 CPU 按单核计算，每 5 秒更新，可能超过 100%。不含 WebView 独立渲染进程。离开应用或锁屏会暂停。</p>
+    <p id="system">电脑预览版无法读取 Android 传感器。</p>
+    <button class="primary" id="understood">知道了</button>
+  </dialog>
+  <dialog id="picker">
+    <h2><label for="amount">自定义时长</label></h2>
+    <p>设置 1 至 60 分钟，取整数。</p>
+    <input id="amount" type="number" inputmode="numeric" min="1" max="60" step="1" required>
+    <div class="actions"><button id="cancel">取消</button><button class="primary" id="confirm">确定</button></div>
+  </dialog>
+</body>
+</html>
