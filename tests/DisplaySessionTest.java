@@ -37,14 +37,26 @@ public final class DisplaySessionTest {
         check(DisplaySession.blocked(30, 300, 0, true, true, 20) != null);
     }
 
+    private static void limits() {
+        DisplaySession s = new DisplaySession();
+        for (int limit : new int[]{29, 51, Integer.MAX_VALUE}) {
+            check(s.begin(0, limit, 1, 200, 0, true, true, 50) != null);
+        }
+        check(s.begin(0, 50, 1, 500, 0, true, true, 50) != null);
+        check(s.begin(0, 50, 1, 499, 0, true, true, 50) == null);
+        check("电池已达到停止温度".equals(s.update(1, 500, 0, true, true, 50)));
+        check(!s.running());
+        check(s.begin(0, 50, 1, 370, 0, true, true, 50) == null);
+        check(s.update(1, 389, 0, true, true, 50) == null);
+        check("电池温度已上升 2°C".equals(s.update(2, 390, 0, true, true, 50)));
+        check(!s.running());
+    }
+
     private static void timing() {
         DisplaySession s = new DisplaySession();
         check(!s.running() && s.remainingMs(0) == 0 && s.summary().isEmpty());
         check(s.end("结束") == null && s.update(0, null, null, false, false, -1) == null);
         check(s.begin(-1, 37, 1, 300, 0, true, true, 50) != null);
-        for (int limit : new int[]{29, 38, 50}) {
-            check(s.begin(0, limit, 1, 200, 0, true, true, 50) != null);
-        }
         for (int minutes : new int[]{0, 6, Integer.MAX_VALUE}) {
             check(s.begin(0, 37, minutes, 300, 0, true, true, 50) != null);
         }
@@ -90,6 +102,7 @@ public final class DisplaySessionTest {
 
     public static void main(String[] args) {
         sensors();
+        limits();
         timing();
         readings();
         System.out.println("DisplaySession PASS: " + assertions + " checks");

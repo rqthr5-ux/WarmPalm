@@ -52,11 +52,20 @@ with sync_playwright() as pw:
     click("understood")
     xy=item("scale").bounding_box()
     page.touchscreen.tap(xy["x"]+xy["width"]/2, xy["y"]+xy["height"]*0.06)
-    assert text("number")=="34"
+    assert text("number")=="40"
     for _ in range(10):
         click("plus")
-    assert text("number")=="37" and item("plus").is_disabled()
-    for _ in range(10):
+    assert text("number")=="50" and item("plus").is_disabled()
+    page.reload()
+    bridge()
+    assert text("number")=="50" and item("high").text_content()=="50°"
+    inject(500)
+    assert item("start").is_disabled()
+    inject(499)
+    click("start")
+    assert page.evaluate("calls")==[[50,2]]
+    inject()
+    for _ in range(20):
         click("minus")
     assert text("number")=="30" and item("minus").is_disabled()
     assert item("start").is_disabled()
@@ -98,6 +107,7 @@ with sync_playwright() as pw:
     assert text("report")=="窗口失去焦点"
     click("monitor")
     assert text("number")=="38" and item("custom").is_visible()
+    assert item("high").text_content()=="42°"
     click("custom")
     for value in [0,61,1.5,60]:
         item("amount").evaluate("(el,n)=>el.value=n",value)

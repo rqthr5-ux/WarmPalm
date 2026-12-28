@@ -4,6 +4,7 @@ import java.util.Locale;
 
 /** Main-thread state for a bounded display session. All times use elapsed realtime. */
 final class DisplaySession {
+    static final int MAX_LIMIT_C = 50;
     private static final int MAX_RISE_TENTHS = 20;
     private static final long MINUTE_MS = 60_000L;
 
@@ -18,7 +19,9 @@ final class DisplaySession {
 
     static String blocked(int limitC, Integer tenths, Integer thermal,
                           boolean unplugged, boolean healthy, int percent) {
-        if (limitC < 30 || limitC > 37) return "请选择 30 至 37°C 的停止温度";
+        if (limitC < 30 || limitC > MAX_LIMIT_C) {
+            return "请选择 30 至 " + MAX_LIMIT_C + "°C 的停止温度";
+        }
         if (!unplugged) return "请先断开充电连接";
         if (!healthy) return "电池健康状态异常或未知";
         if (percent < 0 || percent > 100) return "无法获取电量";

@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const preset = Array.from(document.querySelectorAll('[data-min]'));
   const modes = {
-    warm: {min:30, max:37, target:35, minutes:2, times:[1,2,3,4,5]},
+    warm: {min:30, max:50, target:35, minutes:2, times:[1,2,3,4,5]},
     monitor: {min:25, max:42, target:38, minutes:5, times:[1,5,10,15]}
   };
   let mode='warm', phase='ready', previousRatio=-1;
@@ -172,7 +172,7 @@
     $('instruction').hidden=!heat;
     $('instruction').textContent=active?'CPU 正在绘图，请勿遮盖或贴肤取暖':'单线程绘图 · 电池升温 2°C 即停';
     $('note').textContent=(!active && blocked) || (heat
-      ? '仅前台运行，升温幅度因环境而异' : '电池温度不同于机身表面温度 · 仅前台提醒');
+      ? '上限仅用于停止，手机发烫请立即停用' : '电池温度不同于机身表面温度 · 仅前台提醒');
     $('note').classList.toggle('blocked',!active && !!blocked);
     tick();
   }

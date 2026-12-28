@@ -201,7 +201,8 @@ public final class MainActivity extends Activity {
     private void publish() {
         if (!visible || !ready || page == null) return;
         String model = "aurora".equalsIgnoreCase(Build.DEVICE) ? "Xiaomi 14 Ultra" : Build.MODEL;
-        String blocked = DisplaySession.blocked(37, tenths, thermal, unplugged, healthy, percent);
+        String blocked = DisplaySession.blocked(DisplaySession.MAX_LIMIT_C,
+                tenths, thermal, unplugged, healthy, percent);
         boolean active = session.running();
         if (blocked == null && isInMultiWindowMode()) blocked = "请全屏使用";
         String payload = "window.palmDevice(" + JSONObject.quote(model) + ","
