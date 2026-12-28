@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const preset = Array.from(document.querySelectorAll('[data-min]'));
   const rates = Array.from(document.querySelectorAll('[data-rate]'));
+  const tabs=['warm','monitor','bench'];
   const modes = {
     warm: {min:30, max:50, target:35, minutes:2, maxMinutes:30, rate:10, times:[1,2,3,4,5]},
     monitor: {min:25, max:42, target:38, minutes:5, maxMinutes:60, times:[1,5,10,15]}
@@ -34,6 +35,89 @@
     note='';
     render();
   }
+
+  // Android supplies the measurement, checks and cutoff. This view cannot extend a run.
+  let bench=null, restUntil=0, restTimer, lastScore=null;
+  try {
+    const saved=JSON.parse(localStorage.getItem('palm.score.v1'));
+    if (saved && saved.complete && Number.isFinite(saved.rate) && Number.isFinite(saved.share)
+        && Array.isArray(saved.samples) && saved.samples.length===16) lastScore=saved;
+  } catch (_) {}
+  const bars=Array.from({length:16},(_,i)=>{
+    const el=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    el.setAttribute('x',20*i+3);
+    el.setAttribute('width',14);
+    el.setAttribute('rx',3);
+    $('benchBars').appendChild(el);
+    return el;
+  });
+  const testing=()=>!!(bench && bench.active);
+  const celsius=t=>Number.isFinite(t)?(t/10).toFixed(1)+'°C':'—';
+
+  function receiveBenchmark(data) {
+    const finished=data && data.complete && !(bench && bench.complete);
+    bench=data || null;
+    restUntil=performance.now()+(bench && bench.rest || 0);
+    if (finished) {
+      lastScore=bench;
+      try { localStorage.setItem('palm.score.v1', JSON.stringify(bench)); } catch (_) {}
+    }
+    if (testing()) {
+      phase='ready';
+      mode='bench';
+      note='';
+    }
+  }
+
+  function renderBenchmark() {
+    clearTimeout(restTimer);
+    const running=testing(), rest=Math.ceil((restUntil-performance.now())/1000);
+    const ready=bench && canControl() && typeof window.Palm.benchmark==='function';
+    const blocked=!ready?'等待手机状态':bench.blocked;
+    const stopped=bench && bench.reason;
+    const reading=(running || stopped || (bench && bench.complete))?bench:lastScore;
+    const complete=reading && reading.complete;
+    const duration=(bench && bench.duration || 8000)/1000;
+    const elapsed=reading && reading.elapsed || 0;
+    const remaining=Math.max(0,duration-elapsed/1000);
+    const threads=bench?bench.workers+' 线程':'多线程';
+    const progress=running?remaining/duration:1;
+    $('benchArc').setAttribute('stroke-dasharray',(progress*100)+' 100');
+    $('benchTitle').textContent=running?'跑分剩余':complete?'多核渲染速度':stopped?'跑分已中止':'多核渲染测试';
+    $('benchValue').textContent=running?remaining.toFixed(1):complete?reading.rate.toFixed(1):stopped?'—':String(duration);
+    $('benchUnit').textContent=complete?'百万像素 / 秒':stopped?'无成绩':'秒';
+    $('benchDetail').textContent=stopped?stopped+' · 不计成绩'
+      : running?threads+' · '+(reading.rate || 0).toFixed(1)+' 百万像素/秒'
+      : complete?(bench && bench.complete?'跑分完成':'上次成绩')+' · '+reading.workers+' 线程 · '+duration+' 秒'
+      : threads+'并行 · 每秒渲染的像素越多，成绩越高';
+    $('benchLabel').textContent='掌温 CPU'+(bench?' · '+bench.cores+' 核平均':'');
+    $('benchShare').textContent=reading && elapsed>0 ? reading.share.toFixed(1)+'%':'—';
+    bars.forEach((rect,i)=>{
+      const value=reading && reading.samples && reading.samples[i] || 0;
+      const h=Math.max(2,Math.min(60,value*0.6));
+      rect.setAttribute('y',60-h);
+      rect.setAttribute('height',h);
+      rect.setAttribute('fill',value>0?'#e85720':'#ebe2d5');
+    });
+    $('benchTemp').textContent=celsius(tenths);
+    $('benchPeakLabel').firstChild.textContent=reading?'最高温度 ':'停止温度 ';
+    $('benchPeak').textContent=reading?celsius(reading.peak):'35°C';
+    $('benchButton').disabled=!running && (!!blocked || rest>0);
+    $('benchButton').classList.toggle('running',running);
+    $('benchButton').textContent=running?'停止跑分':rest>0?'冷却中 · '+rest+' 秒':reading?'再次跑分':'开始跑分';
+    const hint=running?'升温 1°C 即停 · 切到后台自动结束'
+      : blocked || (complete?'每格 0.5 秒 · 仅统计掌温主进程':'断开电源后测试 · 温度达到 35°C 即停');
+    $('benchNote').classList.toggle('blocked',!running && !!blocked);
+    if ($('benchNote').textContent!==hint) $('benchNote').textContent=hint;
+    if (!running && rest>0) restTimer=setTimeout(renderBenchmark,Math.min(1000,Math.max(1,restUntil-performance.now())));
+  }
+
+  $('benchButton').onclick=()=>{
+    if (mode!=='bench' || !canControl()) return;
+    if (testing()) window.Palm.stop();
+    else if (!live() && bench && !bench.blocked && restUntil<=performance.now()
+        && typeof window.Palm.benchmark==='function') window.Palm.benchmark();
+  };
 
   function point(ratio, radius) {
     const angle = (-128 + 256*ratio) * Math.PI/180;
@@ -72,7 +156,7 @@
     if (next!==m.target) {m.target=next;save();}
   }
   $('scale').onpointerdown = e => {
-    if (phase!=='ready' || !e.isPrimary) return;
+    if (mode==='bench' || phase!=='ready' || !e.isPrimary) return;
     $('scale').setPointerCapture(e.pointerId);
     setFromArc(e);
   };
@@ -91,7 +175,7 @@
     render();
   }
   function checkMonitor() {
-    if (warming() || !live()) return;
+    if (mode!=='monitor' || !live()) return;
     if (tenths===null) return stopMonitor('无法获取电池温度');
     if (phase==='paused') return;
     peakTemp=Math.max(peakTemp,tenths);
@@ -127,14 +211,21 @@
 
   function render() {
     const m=config(), heat=warming(), active=live(), running=phase==='running';
+    document.body.classList.toggle('illuminated',heat && active);
+    document.body.classList.toggle('testing',mode==='bench');
+    $('benchPanel').hidden=mode!=='bench';
+    for (const key of tabs) {
+      $(key).setAttribute('aria-pressed',String(mode===key));
+      $(key).disabled=(active || testing()) && mode!==key;
+    }
+    $('info').disabled=(heat && active) || testing();
+    if (mode==='bench') {
+      clearTimeout(timeout);
+      return renderBenchmark();
+    }
+    clearTimeout(restTimer);
     const blocked=unavailable();
     const performanceMode=heat && m.rate===30;
-    document.body.classList.toggle('illuminated',heat && active);
-    for (const key of Object.keys(modes)) {
-      $(key).setAttribute('aria-pressed',String(mode===key));
-      $(key).disabled=active && mode!==key;
-    }
-    $('info').disabled=heat && active;
     $('field').textContent=active?'当前电池温度':heat?'电池温度上限':'电池提醒值';
     $('low').textContent=m.min+'°';
     $('high').textContent=m.max+'°';
@@ -187,6 +278,10 @@
   }
 
   function pause() {
+    if (testing()) {
+      if (canControl()) window.Palm.stop();
+      return;
+    }
     if (phase!=='running') return;
     if (warming()) {
       if (canControl()) window.Palm.stop();
@@ -216,8 +311,8 @@
     if (warming()) {if (canControl()) window.Palm.stop();}
     else stopMonitor('已结束监测');
   };
-  for (const key of Object.keys(modes)) $(key).onclick=()=>{
-    if (!live()) {mode=key;note='';render();}
+  for (const key of tabs) $(key).onclick=()=>{
+    if (!live() && !testing()) {mode=key;note='';render();}
   };
   $('minus').onclick=()=>{if(config().target>config().min){config().target--;save();}};
   $('plus').onclick=()=>{if(config().target<config().max){config().target++;save();}};
@@ -258,6 +353,7 @@
     $('battery').textContent=tenths===null?'—':(tenths/10).toFixed(1)+' °C';
     $('cpu').textContent=Number.isFinite(cpu)?cpu.toFixed(1)+' %':'—';
     $('system').textContent='系统热状态 · '+(['正常','轻度限制','中度限制','严重限制','临界','紧急','关机'][thermal]||'暂不可用');
+    receiveBenchmark(display.bench);
     reason=display.blocked;
     reduced=!!display.reduced;
     if (display.active) {

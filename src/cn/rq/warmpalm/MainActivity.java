@@ -15,6 +15,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
+import android.system.Os;
+import android.system.OsConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -34,6 +36,10 @@ public final class MainActivity extends Activity {
     private static final int PERIOD_MS = 5000;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final DisplaySession session = new DisplaySession();
+    private final int coreCount = configuredCores();
+    private CpuBenchmark benchmark;
+    private long nextBenchmark;
+    private boolean overVoltage;
     private WebView page;
     private boolean ready, visible, unplugged, healthy, windowChanged;
     private Integer tenths, thermal;
@@ -67,14 +73,16 @@ public final class MainActivity extends Activity {
 
     private void readBattery(Intent data) {
         tenths = null;
-        unplugged = healthy = false;
+        unplugged = healthy = overVoltage = false;
         percent = -1;
         if (data == null || !data.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) return;
         int n = data.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
         if (n >= -500 && n <= 1200) tenths = n;
         unplugged = data.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) == 0
                 && data.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_DISCHARGING;
-        healthy = data.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) == BatteryManager.BATTERY_HEALTH_GOOD;
+        int health = data.getIntExtra(BatteryManager.EXTRA_HEALTH, -1);
+        healthy = health == BatteryManager.BATTERY_HEALTH_GOOD;
+        overVoltage = health == BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE;
         int level = data.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = data.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
         if (scale > 0 && level >= 0 && level <= scale) percent = (int) (level * 100L / scale);
@@ -121,7 +129,7 @@ public final class MainActivity extends Activity {
     private final Runnable deadline = () -> stopDisplay("计时结束");
 
     private void requestDisplay(int limit, int minutes, int rate) {
-        if (session.running()) { publish(); return; }
+        if (active()) { publish(); return; }
         DrawingPace requested = DrawingPace.requested(rate);
         if (requested == null) {
             record("请选择有效的绘图档位");
@@ -143,15 +151,10 @@ public final class MainActivity extends Activity {
         }
         selectedLimit = limit;
         selectedMinutes = minutes;
-        WindowManager.LayoutParams attrs = getWindow().getAttributes();
         runCpu = Process.getElapsedCpuTime();
         runTime = SystemClock.elapsedRealtime();
-        wasKept = (attrs.flags & KEEP) != 0;
-        windowChanged = true;
         try {
-            // Keep the user's brightness setting and all system thermal policies.
-            attrs.flags |= KEEP;
-            getWindow().setAttributes(attrs);
+            keepScreen();
             long now = SystemClock.elapsedRealtime();
             long remaining = session.remainingMs(now);
             ui.postDelayed(deadline, remaining);
@@ -163,7 +166,101 @@ public final class MainActivity extends Activity {
         publish();
     }
 
+    // The background CPU set can be smaller at cold start than the device's CPU count.
+    // Normalize to the device. Thread placement and frequency remain under Android's control.
+    private static int configuredCores() {
+        long count = Os.sysconf(OsConstants._SC_NPROCESSORS_CONF);
+        if (count > 0 && count <= Integer.MAX_VALUE) return (int) count;
+        return Math.max(1, Runtime.getRuntime().availableProcessors());
+    }
+
+    private boolean testing() {
+        return benchmark != null && benchmark.running();
+    }
+
+    private boolean active() {
+        return session.running() || testing();
+    }
+
+    private void keepScreen() {
+        WindowManager.LayoutParams attrs = getWindow().getAttributes();
+        wasKept = (attrs.flags & KEEP) != 0;
+        windowChanged = true;
+        attrs.flags |= KEEP;
+        getWindow().setAttributes(attrs);
+    }
+
+    private String benchmarkBlock() {
+        if (overVoltage) return "系统报告电池过压，已暂停跑分";
+        if (isInMultiWindowMode()) return "请全屏使用";
+        return CpuBenchmark.blocked(tenths, thermal, unplugged, healthy, percent);
+    }
+
+    private long recovery() {
+        return CpuBenchmark.recoveryLeft(SystemClock.elapsedRealtime(), nextBenchmark);
+    }
+
+    private void setRecovery(long until) {
+        nextBenchmark = until;
+        getPreferences(MODE_PRIVATE).edit().putLong("benchUntil", until).apply();
+    }
+
+    private void requestBenchmark() {
+        if (active() || recovery() > 0) { publish(); return; }
+        refreshSensors();
+        if (!inFront() || benchmarkBlock() != null) { publish(); return; }
+        benchmark = new CpuBenchmark(coreCount, tenths, Process.getElapsedCpuTime(),
+                SystemClock::elapsedRealtime);
+        try {
+            keepScreen();
+            setRecovery(benchmark.start + CpuBenchmark.DURATION_MS + CpuBenchmark.RECOVERY_MS);
+            benchmark.begin();
+        } catch (RuntimeException unavailable) {
+            benchmark.stop("无法启动跑分");
+        }
+        if (testing()) {
+            ui.postDelayed(benchSample, CpuBenchmark.SAMPLE_MS);
+        } else {
+            finishBenchmark();
+        }
+        publish();
+    }
+
+    private final Runnable benchSample = new Runnable() {
+        @Override public void run() {
+            if (!testing()) return;
+            refreshSensors();
+            evaluate();
+            if (testing()) {
+                long passed = SystemClock.elapsedRealtime() - benchmark.start;
+                long delay = CpuBenchmark.SAMPLE_MS - passed % CpuBenchmark.SAMPLE_MS;
+                ui.postDelayed(this, Math.min(delay, benchmark.remaining(SystemClock.elapsedRealtime())));
+            }
+        }
+    };
+
+    private void finishBenchmark() {
+        restoreDisplay();
+        setRecovery(SystemClock.elapsedRealtime() + CpuBenchmark.RECOVERY_MS);
+    }
+
+    private String benchmarkState() {
+        String blocked = benchmarkBlock();
+        CpuBenchmark b = benchmark;
+        return "{active:" + testing() + ",cores:" + coreCount
+            + ",workers:" + CpuBenchmark.threadsFor(coreCount)
+            + ",duration:" + CpuBenchmark.DURATION_MS + ",rest:" + (testing() ? 0 : recovery())
+            + ",blocked:" + JSONObject.quote(blocked == null ? "" : blocked)
+            + (b == null ? "" : ",elapsed:" + b.elapsed() + ",complete:" + b.completed()
+                + ",initial:" + b.initial + ",peak:" + b.peak()
+                + ",samples:" + java.util.Arrays.toString(b.samples)
+                + ",share:" + b.processShare() + ",rate:" + b.megapixels()
+                + ",reason:" + JSONObject.quote(b.reason()))
+            + "}";
+    }
+
     private void restoreDisplay() {
+        ui.removeCallbacks(benchSample);
         ui.removeCallbacks(deadline);
         if (!windowChanged) return;
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
@@ -190,12 +287,23 @@ public final class MainActivity extends Activity {
     }
 
     private void stopDisplay(String reason) {
-        complete(session.end(reason));
+        if (testing()) {
+            benchmark.stop(reason);
+            finishBenchmark();
+        } else {
+            complete(session.end(reason));
+        }
         publish();
     }
 
     private void evaluate() {
-        if (session.running()) {
+        if (testing()) {
+            if (!inFront()) benchmark.stop("已离开前台");
+            else if (overVoltage) benchmark.stop("系统报告电池过压");
+            else benchmark.update(SystemClock.elapsedRealtime(), Process.getElapsedCpuTime(),
+                    tenths, thermal, unplugged, healthy, percent);
+            if (!testing()) finishBenchmark();
+        } else if (session.running()) {
             String reason = inFront() ? session.update(SystemClock.elapsedRealtime(),
                 tenths, thermal, unplugged, healthy, percent) : session.end("已离开前台");
             if (reason != null) complete(reason);
@@ -210,9 +318,11 @@ public final class MainActivity extends Activity {
         String blocked = DisplaySession.blocked(DisplaySession.MAX_LIMIT_C,
                 tenths, thermal, unplugged, healthy, percent);
         boolean active = session.running();
+        if (overVoltage) blocked = "系统报告电池过压，已暂停微暖";
         if (blocked == null && isInMultiWindowMode()) blocked = "请全屏使用";
         String payload = "window.palmDevice(" + JSONObject.quote(model) + ","
             + tenths + "," + cpu + "," + thermal + ",{active:" + active
+            + ",bench:" + benchmarkState()
             + ",reduced:" + backdrop.reduced()
             + ",limit:" + selectedLimit + ",minutes:" + selectedMinutes
             + ",left:" + session.remainingMs(SystemClock.elapsedRealtime())
@@ -222,10 +332,13 @@ public final class MainActivity extends Activity {
         page.evaluateJavascript(payload, null);
     }
 
-    // Only the offline, bundled page is loaded. These two commands cannot alter the policy.
+    // Only the offline, bundled page is loaded. Native code owns all limits.
     private final class Controls {
         @JavascriptInterface public void begin(int limit, int minutes, int rate) {
             ui.post(() -> requestDisplay(limit, minutes, rate));
+        }
+        @JavascriptInterface public void benchmark() {
+            ui.post(MainActivity.this::requestBenchmark);
         }
         @JavascriptInterface public void stop() {
             ui.post(() -> stopDisplay("已手动停止"));
@@ -256,6 +369,7 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        nextBenchmark = getPreferences(MODE_PRIVATE).getLong("benchUntil", 0);
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.rgb(250,248,243));
         backdrop = new CpuBackdrop(this, () -> stopDisplay("状态更新中断，已停止绘图"));
@@ -312,7 +426,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused && session.running()) stopDisplay("窗口失去焦点");
+        if (!focused && active()) stopDisplay("窗口失去焦点");
     }
 
     @Override public void onMultiWindowModeChanged(boolean multi) {

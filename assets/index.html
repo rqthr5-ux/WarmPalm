@@ -21,7 +21,45 @@
     <div class="switch" aria-label="选择模式">
       <button id="warm" aria-pressed="true">CPU 微暖</button>
       <button id="monitor" aria-pressed="false">温度监测</button>
+      <button id="bench" aria-pressed="false">CPU 跑分</button>
     </div>
+    <section id="benchPanel" hidden aria-label="CPU 多核跑分">
+      <div id="benchDial">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="arcTint" x1="0%" y1="0%" x2="95%" y2="100%">
+              <stop offset="0%" stop-color="#ffad3f"/>
+              <stop offset="100%" stop-color="#df4916"/>
+            </linearGradient>
+          </defs>
+          <circle cx="120" cy="120" r="109" stroke="#eee5d9" stroke-width="8"/>
+          <circle id="benchArc" cx="120" cy="120" r="109" stroke="url(#arcTint)"
+            stroke-width="8" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 120 120)"/>
+        </svg>
+        <div>
+          <h2 id="benchTitle">多核渲染</h2>
+          <strong id="benchValue">8</strong>
+          <span id="benchUnit">秒</span>
+        </div>
+      </div>
+      <p id="benchDetail">正在读取处理器信息</p>
+      <section id="benchChart" aria-label="CPU 采样">
+        <div><h2 id="benchLabel">掌温主进程占用</h2><strong id="benchShare">—</strong></div>
+        <svg viewBox="0 0 320 60" preserveAspectRatio="none" role="img" aria-label="每半秒的 CPU 占用">
+          <path d="M0 1H320M0 30H320M0 59H320" stroke="#e0d6ca" stroke-dasharray="3 5" stroke-width="1"/>
+          <g id="benchBars" stroke="none" fill="#e85720"></g>
+        </svg>
+        <div class="bench-axis"><span>0 秒</span><span>4 秒</span><span>8 秒</span></div>
+      </section>
+      <div id="benchThermal">
+        <span>当前电池 <b id="benchTemp">—</b></span>
+        <span id="benchPeakLabel">停止温度 <b id="benchPeak">35°C</b></span>
+      </div>
+      <div class="bench-actions">
+        <button id="benchButton" class="primary" aria-describedby="benchNote">开始跑分</button>
+        <p id="benchNote" role="status"></p>
+      </div>
+    </section>
     <section class="dial">
       <svg id="scale" viewBox="0 0 320 256" aria-hidden="true">
         <defs>
@@ -94,7 +132,9 @@
     </footer>
   </main>
   <dialog id="about">
-    <h2>掌温 1.4</h2>
+    <h2>掌温 1.5</h2>
+    <p>CPU 跑分用最多 8 个线程独立渲染画面，8 秒后按每秒完成的百万像素数计分。图表每半秒记录掌温主进程占所有 CPU 核心的比例，不包含其他进程。成绩仅适合与相同版本的掌温比较。</p>
+    <p>跑分需断开电源并保持前台。电池达到 35°C、升温 1°C 或系统报告热压力时停止。每次跑分后间隔 60 秒才能再次开始。</p>
     <p>CPU 微暖可定时 1 至 30 分钟。轻量、标准、增强档由一个低优先级线程绘制背景，每秒分别最多绘图 5、10、20 轮。</p>
     <p>性能档用最多 4 个低优先级线程分行绘制 720 × 1440 画面，每秒最多约 30 轮。各档每轮每个线程最多绘图约 20 毫秒。性能档仅在前 60 秒生效，之后自动切到增强档。</p>
     <p>电池达到 35°C 时，性能档和增强档降至标准档。升温 1°C 后每秒最多绘图 10 次，每次约 10 毫秒以内。升温 2°C、达到上限、计时结束、接电或离开应用时停止。请勿遮盖设备或贴肤取暖，感觉烫手请立即停止。</p>

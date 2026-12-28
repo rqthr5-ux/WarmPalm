@@ -1,6 +1,6 @@
-# 掌温 1.4
+# 掌温 1.5
 
-适用于小米 14 Ultra 的 Android 离线应用。主界面提供「CPU 微暖」和「温度监测」。应用只显示 Android 报告的电池读数，温度上限用来停止本次运行。手机没有可供应用精确控温的加热器，手握位置的温度可能与电池读数差别很大。
+适用于小米 14 Ultra 的 Android 离线应用。主界面提供「CPU 微暖」「温度监测」和「CPU 跑分」。应用只显示 Android 报告的电池读数，温度上限用来停止本次运行。手机没有可供应用精确控温的加热器，手握位置的温度可能与电池读数差别很大。
 
 ## CPU 微暖
 
@@ -34,7 +34,29 @@ CPU 绘图会消耗电量和产生余热。机身可能没有明显升温。应�
 
 该模式不改变亮度，可以在充电时使用。设置 25–42°C 的提醒值，使用预设时长或输入 1–60 整数分钟。应用在前台展示当前、起始和最高电池温度。计时结束、达到提醒值、读数丢失或系统热状态严重时给出页面提示。切到后台时暂停，返回后可以继续。
 
-CPU 数字按应用主进程的 CPU 时间增量除以经过时间计算，每 5 秒更新，按单核百分比显示，不包含独立的 WebView 渲染进程。多线程同时运行时可以超过 100%。例如显示 150% 代表平均用掉相当于 1.5 个 CPU 核心的时间，全机 8 核合计占用另需从系统层测量。运行记录仅在本次会话内显示，设置保存在本机。没有联网权限、后台服务或 Root 依赖。
+微暖和监测页的 CPU 数字按应用主进程的 CPU 时间增量除以经过时间计算，每 5 秒更新，按单核百分比显示，不包含独立的 WebView 渲染进程。多线程同时运行时可以超过 100%。例如显示 150% 代表平均用掉相当于 1.5 个 CPU 核心的时间，全机 8 核合计占用另需从系统层测量。运行记录仅在本次会话内显示，设置保存在本机。没有联网权限、后台服务或 Root 依赖。
+
+## CPU 跑分
+
+打开「CPU 跑分」，点击「开始跑分」。这是单次 8 秒的前台测试。按设备的逻辑核心数创建普通优先级的工作线程，最多 8 个。线程调度、核心分配和频率由系统决定。各线程渲染不同的 256 × 256 琥珀色画面，逐块检查像素后计入成绩。单位为每秒完成的百万像素数。结果仅适合对比同版掌温。处理器频率、调度、温度和其他应用都会影响成绩，8 线程无法保证全机达到特定占用率。
+
+图中每格约 0.5 秒，显示掌温主进程消耗的 CPU 时间占设备全部逻辑核心总时间的百分比。核心数优先取系统配置值，读取失败时使用 Java 运行时返回的可用核心数。页面保留上次完整成绩。提前停止不计分。跑分与微暖、监测互斥，不能延长、连跑或在后台运行。
+
+跑分需断开所有电源，Android 报告电池健康且处于放电状态，电量至少 20%，电池温度不低于 10°C 且低于 35°C，系统没有热压力。达到 35°C、升温 1°C、失去窗口焦点、接电或采样异常时立即结束。线程独立检查截止时间，主线程超过 1.5 秒未更新时也会退出。结束或中止后需间隔 60 秒才能再测。
+
+### 测量全机 8 核占用
+
+通过已授权的无线 ADB 连接小米 14 Ultra。先打开掌温的「CPU 跑分」页，在电脑上运行以下命令，出现等待提示后在手机上点击「开始跑分」。
+
+```powershell
+python -B measure_14u.py
+```
+
+可传入 `--adb` 指定程序路径，或用 `--serial` 选择设备。传入 `--baseline` 可直接采集当前负载。脚本只读计数器，不会启动应用、发起跑分或更改手机设置。结果写入 `output` 目录下带时间戳的 CSV。
+
+- 全机忙碌率用 `/proc/stat` 首行前八列的总增量作分母，扣除空闲和等待 I/O 的增量。各核按同一方式分别统计。
+- 掌温主进程占比为该进程用户态与内核态时间增量之和除以相同的全机总增量。单核口径按实际秒数和系统时钟节拍率计算，可能超过 100%。
+- 采样窗口从检测到跑分线程开始，至线程退出前的最后一笔有效样本为止。报告给出实际时长、全窗口加权平均和约半秒区间的峰值。请结合手机上的完成状态确认本次跑分有效。覆盖不足 7.3 秒的记录会标为 `partial`。采样开销也计入全机忙碌率。
 
 ## 构建和安装
 
@@ -53,10 +75,12 @@ CPU 数字按应用主进程的 CPU 时间增量除以经过时间计算，每 5
 
 ```powershell
 New-Item -ItemType Directory -Force output/session-tests | Out-Null
-javac -encoding UTF-8 --release 8 -d output/session-tests src/cn/rq/warmpalm/FramePainter.java src/cn/rq/warmpalm/DrawingPace.java src/cn/rq/warmpalm/DisplaySession.java src/cn/rq/warmpalm/AmberField.java tests/DisplaySessionTest.java tests/AmberFieldTest.java
+javac -encoding UTF-8 --release 8 -d output/session-tests src/cn/rq/warmpalm/CpuBenchmark.java src/cn/rq/warmpalm/FramePainter.java src/cn/rq/warmpalm/DrawingPace.java src/cn/rq/warmpalm/DisplaySession.java src/cn/rq/warmpalm/AmberField.java tests/CpuBenchmarkTest.java tests/DisplaySessionTest.java tests/AmberFieldTest.java
+java -cp output/session-tests cn.rq.warmpalm.CpuBenchmarkTest
 java -cp output/session-tests cn.rq.warmpalm.DisplaySessionTest
 java -cp output/session-tests cn.rq.warmpalm.AmberFieldTest
+python -B tests/test_measure_14u.py
 python tests/preview.py
 ```
 
-Java 测试覆盖温度、电量、接电、热状态、1–30 分钟计时边界、绘图降档以及并行、分段绘图与单线程结果的一致性。界面回归测试使用 Python Playwright 与 Chromium，需要提前安装。测试中的合成数据和虚拟时钟只供验证交互使用，均不打入 APK。真实温升、线程退出和 CPU 占用需在手机上实测。
+Java 测试覆盖温度、电量、接电、热状态、1–30 分钟计时边界、绘图降档以及并行、分段绘图与单线程结果的一致性。跑分测试覆盖采样、温度保护、计时异常、线程退出和中途停止。采样工具测试覆盖八核与单核换算、进程重启、采样缺失和加权平均。界面回归测试使用 Python Playwright 与 Chromium，需要提前安装。测试中的合成数据和虚拟时钟只供验证交互使用，均不打入 APK。真实温升、线程退出和 CPU 占用需在手机上实测。

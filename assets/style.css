@@ -90,4 +90,33 @@ input{display:block;background:white;width:100%;margin-bottom:20px;font-size:26p
 @media (max-width:390px){.stats svg{display:none}}
 @media (max-width:345px){main{padding-inline:14px}#minutes{gap:4px}#minutes button{font-size:13px}#status{font-size:12px}}
 @media (min-width:560px){body{background:#e7e2d9;padding:24px 0}main{min-height:min(880px,calc(100vh - 48px));background:var(--bg);border-radius:36px;padding:24px 30px;box-shadow:0 16px 64px #49311d16;width:418px}}
+
+/* Short CPU benchmark */
+body.testing main>:not(header):not(.switch):not(#benchPanel){display:none}
+#benchPanel{flex:1;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:12px}
+#benchDial{position:relative;width:min(78%,32vh,270px);aspect-ratio:1;display:grid;place-items:center;
+  text-align:center;background:radial-gradient(circle,#ffdea699 0%,#ffe4b944 53%,transparent 68%)}
+#benchDial svg{position:absolute;inset:0;width:100%;height:100%}
+#benchDial h2{color:#804425;font-size:14px;letter-spacing:.04em}
+#benchValue{display:block;font:550 clamp(38px,6.6vh,60px)/1.16 Arial,sans-serif;letter-spacing:-.04em;margin:4px 0}
+#benchUnit,#benchDetail{color:#765035;font-size:13px}
+#benchDetail{text-align:center;margin:0 0 3px}
+#benchChart{width:100%;background:#fffcf6;border:1px solid var(--line);border-radius:20px;padding:13px 17px}
+#benchChart div,#benchThermal{display:flex;align-items:center;justify-content:space-between}
+#benchChart h2{font-size:14px}
+#benchShare{font:600 21px Arial;color:#b8380d}
+#benchChart svg{width:100%;height:clamp(42px,8vh,80px);margin:10px 0 6px}
+.bench-axis{font-size:12px;color:#776755}
+#benchThermal{width:100%;gap:6px;color:#766756;font-size:13px}
+#benchThermal b{color:var(--ink);font-weight:620;font-size:15px;margin-left:3px}
+.bench-actions{width:100%}
+#benchButton.running{background:#352820}
+#benchButton:disabled{background:#e8e1d9;color:#6c5642;opacity:1}
+#benchNote{font-size:13px;text-align:center;margin-top:10px;color:#755842}
+#benchNote.blocked{color:#993910;font-weight:600}
+@media (max-height:720px){
+  #benchPanel{gap:7px}#benchDial{width:min(68%,29vh)}#benchChart{padding-block:10px}
+  #benchChart svg{margin:6px 0 3px;height:7vh}#benchNote{margin-top:7px;font-size:12px}
+}
+@media(max-width:350px){.switch button{font-size:14px}#benchChart h2{font-size:13px}#benchThermal{font-size:12px}}
 @media (prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}

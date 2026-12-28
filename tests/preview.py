@@ -189,8 +189,69 @@ with sync_playwright() as pw:
     click("start")
     page.clock.run_for(60100)
     assert "监测到时" in text("report")
+    # Synthetic render scores are only used by this WebView regression, never bundled.
+    click("bench")
+    assert item("benchButton").is_disabled() and item("scale").is_hidden()
+    assert item("benchPanel").is_visible()
+    page.evaluate("window.Palm.benchmark=()=>calls.push('bench')")
+    def trial(**kwargs):
+        b=dict(active=False,workers=8,cores=8,duration=8000,rest=0,blocked="")
+        b.update(kwargs)
+        inject(293,bench=b)
+    trial(blocked="系统报告电池过压，已暂停跑分")
+    assert item("benchButton").is_disabled() and "过压" in text("benchNote")
+    trial(blocked="请先断开充电连接")
+    assert item("benchButton").is_disabled() and "充电" in text("benchNote")
+    trial()
+    assert text("benchValue")=="8" and item("benchButton").is_enabled()
+    page.screenshot(path=str(output/"bench-ready-test.png"))
+    click("benchButton")
+    assert page.evaluate("calls.at(-1)")=="bench" and text("benchButton")=="开始跑分"
+    results=[78.9,82.5,91.3,96.2,89.4,87.6,92.9,88.6,94.4,92.1,85.0,87.2,89.1,88.5,93.1,91.2]
+    trial(active=True,elapsed=3500,share=88.3,rate=120.5,samples=results[:7],peak=294)
+    assert item("warm").is_disabled() and item("monitor").is_disabled() and item("info").is_disabled()
+    assert text("benchValue")=="4.5" and text("benchShare")=="88.3%"
+    assert text("benchButton")=="停止跑分" and "29.4°C" in text("benchThermal")
+    assert page.locator("#benchBars rect").count()==16
+    page.screenshot(path=str(output/"bench-active-test.png"))
+    click("benchButton")
+    assert page.evaluate("calls.at(-1)")=="stop"
+    trial(reason="已手动停止",rest=60000,peak=294)
+    assert "不计成绩" in text("benchDetail") and item("benchButton").is_disabled()
+    assert item("warm").is_enabled()
+    page.clock.run_for(60100)
+    assert item("benchButton").is_enabled()
+    trial(active=True,elapsed=1500,share=87.6,rate=110.6,samples=results[:3],peak=293)
+    count=page.evaluate("calls.length")
+    page.evaluate("window.palmSuspend()")
+    assert page.evaluate("calls.length")==count+1 and page.evaluate("calls.at(-1)")=="stop"
+    trial(complete=True,elapsed=8000,share=90.3,rate=136.8,peak=295,samples=results,rest=60000)
+    assert text("benchValue")=="136.8" and "百万像素" in text("benchUnit")
+    assert text("benchShare")=="90.3%" and "冷却" in text("benchButton")
+    assert "跑分完成" in text("benchDetail")
+    page.screenshot(path=str(output/"bench-complete-test.png"))
+    for w,h in [(320,640),(340,670),(360,720),(375,730),(393,800),(412,890),(448,920)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight"),(w,h)
+        assert page.locator(".switch button").evaluate_all(
+            "bs=>bs.length===3 && bs.every(b=>b.scrollWidth<=b.clientWidth)")
+    page.reload()
+    bridge()
+    page.evaluate("window.Palm.benchmark=()=>calls.push('bench')")
+    trial(rest=10000)
+    click("bench")
+    assert "上次成绩" in text("benchDetail") and text("benchValue")=="136.8"
+    assert item("benchButton").is_disabled()
+    click("warm")
+    assert item("benchPanel").is_hidden() and item("scale").is_visible()
+    assert text("number")=="35" and text("duration")=="2 分钟"
+    click("start")
+    trial()
+    inject(300,active=True)
+    assert item("bench").is_disabled()
+    inject()
     assert not errors, errors
     assert all(url.startswith("file:") for url in requests), requests
     print("PASS: layout, offline assets, dial, bounds, persistence, native acknowledgment, "
-          "deadline, interrupt, stop, monitor, sensor loss, threshold, thermal event")
+          "deadline, interrupt, stop, monitor, sensor loss, threshold, thermal event, CPU benchmark")
     browser.close()
